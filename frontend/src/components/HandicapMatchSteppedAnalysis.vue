@@ -458,6 +458,227 @@
       </div>
     </div>
 
+    <!-- 4.5 0球赔率与总进球数关联落点统计 (8- 至 30+ 步幅1) -->
+    <div class="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 sm:p-6 shadow-2xl space-y-5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-extrabold text-white flex items-center gap-2 flex-wrap">
+            <span>🥅 0球赔率与总进球数落点分布统计</span>
+            <span class="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold">
+              8- 至 30+ · 步幅为 1
+            </span>
+            <span class="text-xs px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30 font-bold">
+              0~7+球全景落点占比
+            </span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-1">
+            精准透视 0球赔率（8-、8~9、9~10 ... 29~30、30+）各步幅档位下 0、1、2、3、4、5、6、7+ 各总进球数开出概率与场均进球落点走势
+          </p>
+        </div>
+
+        <div class="flex items-center gap-3 flex-wrap">
+          <!-- 图表显示模式切换 -->
+          <div class="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+            <button
+              @click="zeroGoalsChartMode = 'PERCENT'"
+              class="px-3 py-1 rounded-lg transition font-medium"
+              :class="zeroGoalsChartMode === 'PERCENT' ? 'bg-amber-500 text-slate-950 font-bold shadow' : 'text-slate-400 hover:text-white'"
+            >
+              100% 占比堆叠
+            </button>
+            <button
+              @click="zeroGoalsChartMode = 'COUNT'"
+              class="px-3 py-1 rounded-lg transition font-medium"
+              :class="zeroGoalsChartMode === 'COUNT' ? 'bg-amber-500 text-slate-950 font-bold shadow' : 'text-slate-400 hover:text-white'"
+            >
+              绝对场次堆叠
+            </button>
+          </div>
+
+          <!-- 仅显示有样本区间过滤 -->
+          <el-checkbox
+            v-model="hideZeroEmptyBuckets"
+            label="仅看有样本区间"
+            class="!text-slate-300 !text-xs"
+          />
+
+          <!-- 统计场次徽标 -->
+          <div class="text-xs text-slate-400 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800 font-mono">
+            有效: <strong class="text-amber-400">{{ filteredMatches.filter(m => m.zeroGoalsOdds != null).length }}</strong> 场
+          </div>
+        </div>
+      </div>
+
+      <!-- 1. 0球赔率 (8- 至 30+) 总进球数落点 ECharts 图表容器 -->
+      <div class="rounded-2xl bg-slate-950/70 border border-slate-800/80 p-4">
+        <div class="flex items-center justify-between text-xs text-slate-400 mb-2 px-1">
+          <span class="font-bold text-slate-300 flex items-center gap-1.5">
+            <span>📊 0球赔率步幅落点图 (柱体：0~7+球占比 | 折线：场均进球数)</span>
+          </span>
+          <span class="text-[11px] font-mono text-slate-500">
+            X轴: 0球赔率步幅 (8-, 8~9 ... 30+)
+          </span>
+        </div>
+        <div ref="zeroGoalsChartRef" class="w-full h-80 sm:h-96"></div>
+      </div>
+
+      <!-- 2. 0球赔率 (8- 至 30+) 0~7+球占比聚合统计明细表格 -->
+      <div class="overflow-x-auto rounded-2xl border border-slate-800/80">
+        <table class="w-full text-left text-xs text-slate-300 whitespace-nowrap">
+          <thead class="bg-slate-950/95 text-slate-400 text-[11px] uppercase tracking-wider border-b border-slate-800 font-bold sticky top-0 z-10">
+            <tr>
+              <th class="py-3 px-3">0球赔区间</th>
+              <th class="py-3 px-2.5 text-center">样本场次</th>
+              <th class="py-3 px-2.5 text-center">场均进球</th>
+              <th class="py-3 px-2 text-center text-emerald-400 bg-emerald-950/10">0球 %</th>
+              <th class="py-3 px-2 text-center text-cyan-400 bg-cyan-950/10">1球 %</th>
+              <th class="py-3 px-2 text-center text-blue-400 bg-blue-950/10">2球 %</th>
+              <th class="py-3 px-2 text-center text-purple-400 bg-purple-950/10">3球 %</th>
+              <th class="py-3 px-2 text-center text-amber-400 bg-amber-950/10">4球 %</th>
+              <th class="py-3 px-2 text-center text-orange-400 bg-orange-950/10">5球 %</th>
+              <th class="py-3 px-2 text-center text-rose-400 bg-rose-950/10">6球 %</th>
+              <th class="py-3 px-2 text-center text-pink-400 bg-pink-950/10">7+球 %</th>
+              <th class="py-3 px-2.5 text-center">小球 (≤2)</th>
+              <th class="py-3 px-2.5 text-center">大球 (≥3)</th>
+              <th class="py-3 px-3 text-center">最常见进球</th>
+              <th class="py-3 px-3 text-center min-w-[160px]">0~7+球全景落点条</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-850">
+            <tr
+              v-for="b in displayedZeroGoalsBuckets"
+              :key="b.key"
+              class="hover:bg-slate-800/40 transition"
+              :class="b.total === 0 ? 'opacity-40' : ''"
+            >
+              <!-- 0球赔率区间 -->
+              <td class="py-2.5 px-3 font-mono font-bold">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-amber-300 text-xs">{{ b.label }}</span>
+                  <span class="px-1.5 py-0.2 rounded text-[9px] border font-bold" :class="b.tagColor">{{ b.tag }}</span>
+                </div>
+              </td>
+
+              <!-- 样本场次 -->
+              <td class="py-2.5 px-2.5 text-center font-bold text-white font-mono">
+                <div v-if="b.total > 0">
+                  <span>{{ b.total }} 场</span>
+                  <span class="text-[10px] text-slate-500 font-normal block">{{ b.percentOfAll }}%</span>
+                </div>
+                <span v-else class="text-slate-600 font-normal">0</span>
+              </td>
+
+              <!-- 平均总进球 -->
+              <td class="py-2.5 px-2.5 text-center font-bold font-mono">
+                <span
+                  v-if="b.total > 0"
+                  class="px-1.5 py-0.5 rounded text-[11px] font-bold"
+                  :class="[
+                    b.avgGoals <= 2.2 ? 'bg-teal-500/20 text-teal-300 border border-teal-500/30' :
+                    b.avgGoals <= 2.8 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' :
+                    'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                  ]"
+                >
+                  {{ b.avgGoals }}球
+                </span>
+                <span v-else class="text-slate-600">-</span>
+              </td>
+
+              <!-- 0球 % -->
+              <td class="py-2.5 px-2 text-center font-mono" :class="b.maxGoalKey === '0' ? 'bg-emerald-950/40 text-emerald-300 font-black' : 'text-slate-300'">
+                <span v-if="b.total > 0">{{ b.goalsRates['0'] }}%</span>
+                <span v-else class="text-slate-600">-</span>
+              </td>
+
+              <!-- 1球 % -->
+              <td class="py-2.5 px-2 text-center font-mono" :class="b.maxGoalKey === '1' ? 'bg-cyan-950/40 text-cyan-300 font-black' : 'text-slate-300'">
+                <span v-if="b.total > 0">{{ b.goalsRates['1'] }}%</span>
+                <span v-else class="text-slate-600">-</span>
+              </td>
+
+              <!-- 2球 % -->
+              <td class="py-2.5 px-2 text-center font-mono" :class="b.maxGoalKey === '2' ? 'bg-blue-950/40 text-blue-300 font-black' : 'text-slate-300'">
+                <span v-if="b.total > 0">{{ b.goalsRates['2'] }}%</span>
+                <span v-else class="text-slate-600">-</span>
+              </td>
+
+              <!-- 3球 % -->
+              <td class="py-2.5 px-2 text-center font-mono" :class="b.maxGoalKey === '3' ? 'bg-purple-950/40 text-purple-300 font-black' : 'text-slate-300'">
+                <span v-if="b.total > 0">{{ b.goalsRates['3'] }}%</span>
+                <span v-else class="text-slate-600">-</span>
+              </td>
+
+              <!-- 4球 % -->
+              <td class="py-2.5 px-2 text-center font-mono" :class="b.maxGoalKey === '4' ? 'bg-amber-950/40 text-amber-300 font-black' : 'text-slate-300'">
+                <span v-if="b.total > 0">{{ b.goalsRates['4'] }}%</span>
+                <span v-else class="text-slate-600">-</span>
+              </td>
+
+              <!-- 5球 % -->
+              <td class="py-2.5 px-2 text-center font-mono" :class="b.maxGoalKey === '5' ? 'bg-orange-950/40 text-orange-300 font-black' : 'text-slate-300'">
+                <span v-if="b.total > 0">{{ b.goalsRates['5'] }}%</span>
+                <span v-else class="text-slate-600">-</span>
+              </td>
+
+              <!-- 6球 % -->
+              <td class="py-2.5 px-2 text-center font-mono" :class="b.maxGoalKey === '6' ? 'bg-rose-950/40 text-rose-300 font-black' : 'text-slate-300'">
+                <span v-if="b.total > 0">{{ b.goalsRates['6'] }}%</span>
+                <span v-else class="text-slate-600">-</span>
+              </td>
+
+              <!-- 7+球 % -->
+              <td class="py-2.5 px-2 text-center font-mono" :class="b.maxGoalKey === '7+' ? 'bg-pink-950/40 text-pink-300 font-black' : 'text-slate-300'">
+                <span v-if="b.total > 0">{{ b.goalsRates['7+'] }}%</span>
+                <span v-else class="text-slate-600">-</span>
+              </td>
+
+              <!-- 小球率 (≤2球) -->
+              <td class="py-2.5 px-2.5 text-center font-mono font-bold text-sky-400">
+                <span v-if="b.total > 0">{{ b.smallRate }}%</span>
+                <span v-else class="text-slate-600">-</span>
+              </td>
+
+              <!-- 大球率 (≥3球) -->
+              <td class="py-2.5 px-2.5 text-center font-mono font-bold text-purple-400">
+                <span v-if="b.total > 0">{{ b.bigRate }}%</span>
+                <span v-else class="text-slate-600">-</span>
+              </td>
+
+              <!-- 最常见进球 -->
+              <td class="py-2.5 px-3 text-center">
+                <div v-if="b.topGoals && b.topGoals.length" class="flex items-center justify-center gap-1">
+                  <span
+                    v-for="(tg, idx) in b.topGoals"
+                    :key="idx"
+                    class="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold"
+                    :class="idx === 0 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-slate-800 text-slate-400'"
+                  >
+                    {{ tg.key }}球({{ tg.rate }}%)
+                  </span>
+                </div>
+                <span v-else class="text-slate-600">-</span>
+              </td>
+
+              <!-- 0~7+球全景落点条 -->
+              <td class="py-2.5 px-3">
+                <div v-if="b.total > 0" class="h-2 w-full rounded-full bg-slate-950 overflow-hidden flex min-w-[140px]">
+                  <div :style="{ width: `${b.goalsRates['0']}%` }" class="bg-emerald-400" :title="`0球: ${b.goalsRates['0']}%`"></div>
+                  <div :style="{ width: `${b.goalsRates['1']}%` }" class="bg-cyan-400" :title="`1球: ${b.goalsRates['1']}%`"></div>
+                  <div :style="{ width: `${b.goalsRates['2']}%` }" class="bg-blue-400" :title="`2球: ${b.goalsRates['2']}%`"></div>
+                  <div :style="{ width: `${b.goalsRates['3']}%` }" class="bg-purple-400" :title="`3球: ${b.goalsRates['3']}%`"></div>
+                  <div :style="{ width: `${b.goalsRates['4']}%` }" class="bg-amber-400" :title="`4球: ${b.goalsRates['4']}%`"></div>
+                  <div :style="{ width: `${b.goalsRates['5']}%` }" class="bg-orange-400" :title="`5球: ${b.goalsRates['5']}%`"></div>
+                  <div :style="{ width: `${b.goalsRates['6']}%` }" class="bg-rose-400" :title="`6球: ${b.goalsRates['6']}%`"></div>
+                  <div :style="{ width: `${b.goalsRates['7+']}%` }" class="bg-pink-400" :title="`7+球: ${b.goalsRates['7+']}%`"></div>
+                </div>
+                <span v-else class="text-slate-600 text-[10px]">-</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <!-- 5. 详细录入的单场比赛数据库全量列表 -->
     <div class="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 sm:p-6 shadow-2xl space-y-4">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -626,9 +847,14 @@
                 </span>
               </td>
 
-              <!-- 总进球 -->
-              <td class="py-3 px-3 text-center font-bold text-sky-400 font-mono">
-                {{ m.totalGoals != null ? `${m.totalGoals}球` : '-' }}
+              <!-- 总进球 & 0球赔 -->
+              <td class="py-3 px-3 text-center font-mono">
+                <div class="font-bold text-sky-400">
+                  {{ m.totalGoals != null ? `${m.totalGoals}球` : '-' }}
+                </div>
+                <div v-if="m.zeroGoalsOdds" class="text-[10px] text-amber-300 font-semibold mt-0.5" title="0球打出赔率">
+                  0球: {{ m.zeroGoalsOdds }}
+                </div>
               </td>
 
               <!-- 是否穿盘 (亮眼 Badge) -->
@@ -894,9 +1120,9 @@
             <div>
               <label class="block text-[11px] text-slate-400 mb-1">让球赛果</label>
               <el-select v-model="form.handicapResult" class="!w-full custom-select">
-                <el-option label="让胜 (WIN)" value="WIN" />
+                <el-option :label="form.handicapSide === 'AWAY' ? '让胜 (主不败下盘)' : '让胜 (主让打穿)'" value="WIN" />
                 <el-option label="让平/走水 (DRAW)" value="DRAW" />
-                <el-option label="让负 (LOSS)" value="LOSS" />
+                <el-option :label="form.handicapSide === 'AWAY' ? '让负 (客让打穿)' : '让负 (客不败下盘)'" value="LOSS" />
               </el-select>
             </div>
             <div>
@@ -905,7 +1131,7 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-center">
             <div>
               <label class="block text-[11px] text-slate-400 mb-1">半全场 (如 胜胜, 平胜)</label>
               <el-input v-model="form.halfFullResult" placeholder="胜胜" class="custom-input" />
@@ -914,8 +1140,12 @@
               <label class="block text-[11px] text-slate-400 mb-1">全场总进球</label>
               <el-input-number v-model="form.totalGoals" :min="0" :max="20" class="!w-full" />
             </div>
+            <div>
+              <label class="block text-[11px] text-amber-300 font-bold mb-1">⚽ 0球赔率 (同步进球版)</label>
+              <el-input-number v-model="form.zeroGoalsOdds" :precision="2" :step="0.1" :min="1.0" placeholder="如 9.50" class="!w-full" />
+            </div>
             <div class="pt-4">
-              <el-checkbox v-model="form.isBreak" label="🔥 是否穿盘 (打穿盘口)" size="large" />
+              <el-checkbox v-model="form.isBreak" label="🔥 是否穿盘" size="large" />
             </div>
           </div>
         </div>
@@ -974,6 +1204,7 @@
                 <th class="p-2">主/客胜赔</th>
                 <th class="p-2">让球方/盘口</th>
                 <th class="p-2">半/全比分</th>
+                <th class="p-2 text-center text-amber-300">0球赔</th>
                 <th class="p-2 text-center">穿盘</th>
                 <th class="p-2 text-center">操作</th>
               </tr>
@@ -1020,6 +1251,9 @@
                     <input v-model="item.halfScore" placeholder="1:0" class="w-14 px-1.5 py-1 rounded bg-slate-950 border border-slate-800 text-white text-xs" @input="batchItemDeduce(item)" />
                     <input v-model="item.fullScore" placeholder="2:0" class="w-14 px-1.5 py-1 rounded bg-slate-950 border border-slate-800 text-white text-xs font-bold" @input="batchItemDeduce(item)" />
                   </div>
+                </td>
+                <td class="p-2 text-center font-mono">
+                  <input v-model.number="item.zeroGoalsOdds" placeholder="9.5" class="w-14 px-1.5 py-1 rounded bg-slate-950 border border-slate-800 text-amber-300 text-xs text-center" />
                 </td>
                 <td class="p-2 text-center">
                   <input type="checkbox" v-model="item.isBreak" class="rounded text-amber-500" />
@@ -1304,7 +1538,9 @@
                     <div class="p-2 rounded-xl bg-slate-900/90 border border-slate-800/80 space-y-1">
                       <div class="flex items-center justify-between">
                         <span class="text-[10px] font-bold text-sky-400">让胜赔率</span>
-                        <span class="text-[9px] font-mono text-slate-500">胜>盘</span>
+                        <span class="text-[9px] font-mono text-slate-500">
+                          {{ simulateForm.handicapSide === 'AWAY' ? '下盘(主不败)' : '胜>盘(穿盘)' }}
+                        </span>
                       </div>
                       <el-input-number
                         v-model="simulateForm.handicapHomeWinOdds"
@@ -1321,7 +1557,9 @@
                     <div class="p-2 rounded-xl bg-slate-900/90 border border-slate-800/80 space-y-1">
                       <div class="flex items-center justify-between">
                         <span class="text-[10px] font-bold text-indigo-400">让平赔率</span>
-                        <span class="text-[9px] font-mono text-slate-500">恰赢球</span>
+                        <span class="text-[9px] font-mono text-slate-500">
+                          {{ simulateForm.handicapSide === 'AWAY' ? '客恰赢球' : '恰赢球' }}
+                        </span>
                       </div>
                       <el-input-number
                         v-model="simulateForm.handicapDrawOdds"
@@ -1338,7 +1576,9 @@
                     <div class="p-2 rounded-xl bg-slate-900/90 border border-slate-800/80 space-y-1">
                       <div class="flex items-center justify-between">
                         <span class="text-[10px] font-bold text-purple-400">让负赔率</span>
-                        <span class="text-[9px] font-mono text-slate-500">冷/下盘</span>
+                        <span class="text-[9px] font-mono text-slate-500">
+                          {{ simulateForm.handicapSide === 'AWAY' ? '客胜>盘(打穿)' : '冷/下盘' }}
+                        </span>
                       </div>
                       <el-input-number
                         v-model="simulateForm.handicapAwayWinOdds"
@@ -1351,6 +1591,46 @@
                         size="small"
                         @change="runSimulation"
                       />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 0球打出赔率 (双维度关联) -->
+                <div class="p-2.5 rounded-xl bg-amber-950/20 border border-amber-500/30 space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold text-amber-300 flex items-center gap-1">
+                      <span>⚽ 0球打出赔率</span>
+                      <span class="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold">双维度关联</span>
+                    </span>
+                    <span class="text-[10px] text-slate-400 font-mono">联动机构小球防范度</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <div>
+                      <el-input-number
+                        v-model="simulateForm.zeroGoalsOdds"
+                        :precision="2"
+                        :step="0.2"
+                        :min="1.01"
+                        :max="100.0"
+                        placeholder="如 9.50"
+                        class="!w-full"
+                        size="small"
+                        @change="onSimZeroGoalsChange"
+                      />
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-[11px] text-slate-400 whitespace-nowrap">容差:</span>
+                      <el-select
+                        v-model="simulateForm.zeroGoalsTolerance"
+                        size="small"
+                        class="!w-full custom-select"
+                        @change="runSimulation"
+                      >
+                        <el-option label="±0.50 (严谨)" :value="0.50" />
+                        <el-option label="±1.00 (标准)" :value="1.00" />
+                        <el-option label="±1.50 (宽松)" :value="1.50" />
+                        <el-option label="±2.00 (广泛)" :value="2.00" />
+                      </el-select>
                     </div>
                   </div>
                 </div>
@@ -1991,7 +2271,7 @@
                     <div>
                       <div class="flex items-center justify-between mb-1.5">
                         <span class="text-xs font-extrabold text-sky-400 flex items-center gap-1">
-                          <span>🛡️ 让胜 (穿盘)</span>
+                          <span>🛡️ 让胜 {{ simulateForm.handicapSide === 'AWAY' ? '(下盘)' : '(穿盘)' }}</span>
                           <span v-if="(simulateResult?.handicapWinRoi || 0) > 0" class="text-[9px] bg-sky-500 text-slate-950 px-1 rounded font-black">
                             VALUE
                           </span>
@@ -2099,7 +2379,7 @@
                     <div>
                       <div class="flex items-center justify-between mb-1.5">
                         <span class="text-xs font-extrabold text-purple-400 flex items-center gap-1">
-                          <span>🛡️ 让负 (下盘)</span>
+                          <span>🛡️ 让负 {{ simulateForm.handicapSide === 'AWAY' ? '(穿盘)' : '(下盘)' }}</span>
                           <span v-if="(simulateResult?.handicapLossRoi || 0) > 0" class="text-[9px] bg-purple-500 text-slate-950 px-1 rounded font-black">
                             VALUE
                           </span>
@@ -2208,11 +2488,181 @@
               </div>
               <div class="text-[11px] text-slate-400">
                 <span v-if="(simulateResult?.breakProb || 0) >= 50" class="text-emerald-400 font-bold">
-                  ✓ 穿盘能力强，可考虑让球胜
+                  ✓ 穿盘能力强，可优先参考{{ simulateForm.handicapSide === 'AWAY' ? '【让负】(客让打穿)' : '【让胜】(主让打穿)' }}
                 </span>
                 <span v-else class="text-rose-400 font-bold">
                   ✗ 穿盘率偏低，谨防赢球输盘或平局下盘
                 </span>
+              </div>
+            </div>
+
+            <!-- 总进球数全景开出概率与期望 ROI (0~7+球) -->
+            <div class="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <span class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                  <span>⚽ 总进球数全景开出概率与期望 ROI (0~7+球)</span>
+                </span>
+                <span class="text-[10px] text-slate-400 font-mono">
+                  基于 {{ simulateResult?.sampleCount ?? 0 }} 场历史同盘样本推算
+                </span>
+              </div>
+
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                <div
+                  v-for="item in (simulateResult?.goalsProbList || [])"
+                  :key="item.goals"
+                  class="p-2.5 rounded-xl border transition space-y-1.5"
+                  :class="[
+                    item.isValue
+                      ? 'bg-emerald-950/20 border-emerald-500/40 shadow-sm'
+                      : (item.probability >= 25 ? 'bg-amber-950/20 border-amber-500/30' : 'bg-slate-900/80 border-slate-800')
+                  ]"
+                >
+                  <div class="flex items-center justify-between">
+                    <span class="font-bold text-slate-200">{{ item.goalsName }}</span>
+                    <span
+                      v-if="item.isValue"
+                      class="text-[9px] px-1 rounded bg-emerald-500 text-slate-950 font-black"
+                    >
+                      正期望
+                    </span>
+                    <span v-else-if="item.probability >= 25" class="text-[9px] px-1 rounded bg-amber-500/20 text-amber-300 font-bold">
+                      高发
+                    </span>
+                  </div>
+
+                  <div class="flex items-baseline justify-between">
+                    <span class="text-base font-black font-mono" :class="item.probability >= 25 ? 'text-amber-300' : 'text-slate-300'">
+                      {{ item.probability }}%
+                    </span>
+                    <span class="text-[10px] text-slate-400 font-mono">{{ item.hitCount }}场</span>
+                  </div>
+
+                  <!-- 进度条 -->
+                  <div class="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+                    <div
+                      class="h-full rounded-full transition-all duration-500"
+                      :class="item.isValue ? 'bg-emerald-400' : (item.probability >= 25 ? 'bg-amber-400' : 'bg-sky-400')"
+                      :style="{ width: `${item.probability}%` }"
+                    ></div>
+                  </div>
+
+                  <!-- 赔率与ROI -->
+                  <div class="flex items-center justify-between text-[10px] font-mono pt-0.5">
+                    <span class="text-slate-400">赔: {{ item.odds || '--' }}</span>
+                    <span v-if="item.odds" :class="item.roi > 0 ? 'text-emerald-400 font-bold' : 'text-slate-400'">
+                      ROI: {{ item.roi > 0 ? '+' : '' }}{{ item.roi }}%
+                    </span>
+                    <span v-else class="text-slate-600">ROI: --</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 0球赔率与让球方赔率双维度关联分析卡片 -->
+            <div class="p-3.5 rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950/30 border border-indigo-500/30 space-y-3">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm">🔬</span>
+                  <span class="text-xs font-bold text-indigo-300">
+                    双维度关联透视：让球方胜赔 × 0球打出赔率
+                  </span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono">
+                    {{ simulateResult?.twoDimensionAnalysis?.dualOddsRangeDesc || '双维度交集' }}
+                  </span>
+                  <span class="text-[10px] text-slate-400">
+                    交集样本: <strong class="text-amber-400 font-mono">{{ simulateResult?.twoDimensionAnalysis?.dualSampleCount ?? 0 }}</strong> 场
+                  </span>
+                </div>
+              </div>
+
+              <!-- 双维度交集下的进球概率与对比指标 -->
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                <div class="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                  <span class="text-[10px] text-slate-400 block">双维度平均总进球</span>
+                  <div class="text-lg font-black text-cyan-400 font-mono">
+                    {{ simulateResult?.twoDimensionAnalysis?.dualAvgGoals ?? '--' }} <span class="text-xs font-normal text-slate-400">球</span>
+                  </div>
+                </div>
+
+                <div class="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                  <span class="text-[10px] text-slate-400 block">双维度最常见进球</span>
+                  <div class="text-sm font-bold text-amber-300 font-mono truncate" :title="simulateResult?.twoDimensionAnalysis?.dualTopGoals">
+                    {{ simulateResult?.twoDimensionAnalysis?.dualTopGoals || '--' }}
+                  </div>
+                </div>
+
+                <div class="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                  <span class="text-[10px] text-slate-400 block">基准让球胜赔</span>
+                  <div class="text-base font-black text-emerald-400 font-mono">
+                    {{ simulateResult?.twoDimensionAnalysis?.inputHandicapOdds ?? simulateResult?.targetOdds ?? '--' }}
+                  </div>
+                </div>
+
+                <div class="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                  <span class="text-[10px] text-slate-400 block">基准0球赔率</span>
+                  <div class="text-base font-black text-amber-400 font-mono">
+                    {{ simulateResult?.twoDimensionAnalysis?.inputZeroGoalsOdds ?? (simulateForm.zeroGoalsOdds || '--') }}
+                  </div>
+                </div>
+              </div>
+
+              <!-- 双维度进球分布柱状列表 -->
+              <div v-if="simulateResult?.twoDimensionAnalysis?.dualGoalsProbMap && Object.keys(simulateResult.twoDimensionAnalysis.dualGoalsProbMap).length" class="space-y-1.5 pt-1">
+                <div class="text-[11px] font-semibold text-slate-400 flex items-center justify-between">
+                  <span>双维度交集样本总进球分布</span>
+                  <span class="text-[10px] text-indigo-300">让球盘口与小球防范双重锁定</span>
+                </div>
+                <div class="grid grid-cols-4 sm:grid-cols-8 gap-1.5 text-center font-mono text-[11px]">
+                  <div
+                    v-for="(prob, gKey) in simulateResult.twoDimensionAnalysis.dualGoalsProbMap"
+                    :key="gKey"
+                    class="p-1.5 rounded-lg bg-slate-900/90 border border-slate-800"
+                  >
+                    <div class="text-slate-400 text-[10px]">{{ gKey }}</div>
+                    <div class="font-bold text-amber-300 text-xs mt-0.5">{{ prob }}%</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 深度研判建议 -->
+              <div class="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-xs text-indigo-200 leading-relaxed">
+                💡 {{ simulateResult?.twoDimensionAnalysis?.correlationInsight || '暂无研判建议' }}
+              </div>
+
+              <!-- 双维度矩阵参考表 -->
+              <div v-if="simulateResult?.twoDimensionAnalysis?.correlationMatrix?.length" class="space-y-1.5 pt-1">
+                <div class="flex items-center justify-between text-[11px]">
+                  <span class="font-semibold text-slate-400">📊 大盘双维度关联参考矩阵 (让球赔档位 × 0球赔档位)</span>
+                </div>
+                <div class="overflow-x-auto rounded-xl border border-slate-800">
+                  <table class="w-full text-left text-[11px] text-slate-300">
+                    <thead class="bg-slate-950 text-slate-400 border-b border-slate-800">
+                      <tr>
+                        <th class="p-2">让球胜赔档位</th>
+                        <th class="p-2">0球赔率档位</th>
+                        <th class="p-2 text-center">样本场次</th>
+                        <th class="p-2 text-center">平均总进球</th>
+                        <th class="p-2 text-center">最常见进球</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/60 font-mono">
+                      <tr
+                        v-for="(cell, cIdx) in simulateResult.twoDimensionAnalysis.correlationMatrix"
+                        :key="cIdx"
+                        class="hover:bg-slate-800/40"
+                      >
+                        <td class="p-2 text-emerald-300">{{ cell.handicapOddsRange }}</td>
+                        <td class="p-2 text-amber-300">{{ cell.zeroOddsRange }}</td>
+                        <td class="p-2 text-center font-bold text-white">{{ cell.count }}</td>
+                        <td class="p-2 text-center font-black text-cyan-300">{{ cell.avgGoals }}球</td>
+                        <td class="p-2 text-center text-purple-300 font-bold">{{ cell.topGoals }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
 
@@ -2447,8 +2897,12 @@ const pageSize = ref(15)
 // 图表 DOM 引用
 const steppedChartRef = ref(null)
 const goalsChartRef = ref(null)
+const zeroGoalsChartRef = ref(null)
 let steppedChartInstance = null
 let goalsChartInstance = null
+let zeroGoalsChartInstance = null
+const zeroGoalsChartMode = ref('PERCENT') // 'PERCENT' | 'COUNT'
+const hideZeroEmptyBuckets = ref(false)
 
 // 弹窗状态
 const matchModalVisible = ref(false)
@@ -2478,8 +2932,10 @@ const simulateForm = ref({
   handicapDrawOdds: null,
   handicapAwayWinOdds: null,
   tolerance: 0.10,
+  zeroGoalsOdds: 9.50,
+  zeroGoalsTolerance: 1.00,
   goalsOdds: {
-    '0': null,
+    '0': 9.50,
     '1': null,
     '2': null,
     '3': null,
@@ -2558,11 +3014,11 @@ const simSystemOptions = [
 ]
 
 const simPresets = [
-  { name: '🔥 主让强强对话', system: 'LEAGUE', side: 'HOME', home: 1.55, draw: 3.80, away: 5.20, tol: 0.10, val: -1.0 },
-  { name: '💎 主让深盘虐菜', system: 'LEAGUE', side: 'HOME', home: 1.28, draw: 5.20, away: 9.80, tol: 0.08, val: -1.5 },
-  { name: '⚖️ 均势平半胶着', system: 'LEAGUE', side: 'HOME', home: 1.95, draw: 3.40, away: 3.60, tol: 0.10, val: -0.5 },
-  { name: '✈️ 客让实力碾压', system: 'LEAGUE', side: 'AWAY', home: 5.50, draw: 3.90, away: 1.52, tol: 0.10, val: -1.0 },
-  { name: '🏆 杯赛淘汰赛激战', system: 'CUP', side: 'HOME', home: 1.68, draw: 3.60, away: 4.50, tol: 0.12, val: -1.0 }
+  { name: '🔥 主让强强对话', system: 'LEAGUE', side: 'HOME', home: 1.55, draw: 3.80, away: 5.20, tol: 0.10, val: -1.0, zero: 9.50 },
+  { name: '💎 主让深盘虐菜', system: 'LEAGUE', side: 'HOME', home: 1.28, draw: 5.20, away: 9.80, tol: 0.08, val: -1.5, zero: 13.50 },
+  { name: '⚖️ 均势平半胶着', system: 'LEAGUE', side: 'HOME', home: 1.95, draw: 3.40, away: 3.60, tol: 0.10, val: -0.5, zero: 7.80 },
+  { name: '✈️ 客让实力碾压', system: 'LEAGUE', side: 'AWAY', home: 5.50, draw: 3.90, away: 1.52, tol: 0.10, val: -1.0, zero: 11.00 },
+  { name: '🏆 杯赛淘汰赛激战', system: 'CUP', side: 'HOME', home: 1.68, draw: 3.60, away: 4.50, tol: 0.12, val: -1.0, zero: 8.50 }
 ]
 
 const simOddsRangeText = computed(() => {
@@ -2595,6 +3051,7 @@ const form = ref({
   handicapResultOdds: 2.35,
   halfFullResult: '胜胜',
   totalGoals: 2,
+  zeroGoalsOdds: null,
   isBreak: true,
   remarks: ''
 })
@@ -2833,6 +3290,157 @@ const steppedBuckets = computed(() => {
   return result.sort((a, b) => a.min - b.min)
 })
 
+// 0球赔率与总进球数关系聚合分档统计 (8- 到 30+ 步幅为 1)
+const zeroGoalsStatsBuckets = computed(() => {
+  const list = filteredMatches.value
+
+  const bucketDefs = []
+
+  // 1. 8- (< 8.00)
+  bucketDefs.push({
+    key: '8-',
+    label: '8-',
+    tag: '深度防小',
+    tagColor: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30',
+    filter: (z) => z != null && z < 8.00,
+    matches: []
+  })
+
+  // 2. 8~9 到 29~30 (步幅 1)
+  for (let i = 8; i < 30; i++) {
+    const low = i
+    const high = i + 1
+    let tag = '常态中水'
+    let tagColor = 'text-blue-400 bg-blue-500/10 border-blue-500/30'
+    if (low === 8) {
+      tag = '防小低水'
+      tagColor = 'text-teal-400 bg-teal-500/10 border-teal-500/30'
+    } else if (low === 9) {
+      tag = '防小中位'
+      tagColor = 'text-cyan-400 bg-cyan-500/10 border-cyan-500/30'
+    } else if (low === 10) {
+      tag = '中水平衡'
+      tagColor = 'text-sky-400 bg-sky-500/10 border-sky-500/30'
+    } else if (low === 11) {
+      tag = '中水常态'
+      tagColor = 'text-blue-400 bg-blue-500/10 border-blue-500/30'
+    } else if (low < 14) {
+      tag = '常态微张'
+      tagColor = 'text-indigo-400 bg-indigo-500/10 border-indigo-500/30'
+    } else if (low < 17) {
+      tag = '大球倾向'
+      tagColor = 'text-amber-400 bg-amber-500/10 border-amber-500/30'
+    } else if (low < 20) {
+      tag = '显著大球'
+      tagColor = 'text-orange-400 bg-orange-500/10 border-orange-500/30'
+    } else {
+      tag = '深度防大'
+      tagColor = 'text-rose-400 bg-rose-500/10 border-rose-500/30'
+    }
+
+    bucketDefs.push({
+      key: `${low}~${high}`,
+      label: `${low}~${high}`,
+      tag,
+      tagColor,
+      filter: (z) => z != null && z >= low && z < high,
+      matches: []
+    })
+  }
+
+  // 3. 30+ (>= 30.00)
+  bucketDefs.push({
+    key: '30+',
+    label: '30+',
+    tag: '极端大球',
+    tagColor: 'text-fuchsia-400 bg-fuchsia-500/10 border-fuchsia-500/30',
+    filter: (z) => z != null && z >= 30.00,
+    matches: []
+  })
+
+  // 分发数据
+  list.forEach(m => {
+    const z = m.zeroGoalsOdds != null ? Number(m.zeroGoalsOdds) : null
+    if (z != null) {
+      const b = bucketDefs.find(item => item.filter(z))
+      if (b) {
+        b.matches.push(m)
+      }
+    }
+  })
+
+  const goalKeys = ['0', '1', '2', '3', '4', '5', '6', '7+']
+
+  return bucketDefs.map(b => {
+    const total = b.matches.length
+    let totalGoalsSum = 0
+    let validGoalsCount = 0
+    let smallBallCount = 0 // <= 2
+    let bigBallCount = 0   // >= 3
+    let sumHandicapOdds = 0
+    let handicapOddsCount = 0
+    const goalsDist = { '0': 0, '1': 0, '2': 0, '3': 0, '4': 0, '5': 0, '6': 0, '7+': 0 }
+
+    b.matches.forEach(m => {
+      const g = m.totalGoals != null ? Number(m.totalGoals) : null
+      if (g != null) {
+        totalGoalsSum += g
+        validGoalsCount++
+        if (g >= 7) {
+          goalsDist['7+']++
+        } else {
+          goalsDist[String(g)]++
+        }
+        if (g <= 2) smallBallCount++
+        if (g >= 3) bigBallCount++
+      }
+      const ho = m.handicapOdds || m.homeWinOdds
+      if (ho != null) {
+        sumHandicapOdds += Number(ho)
+        handicapOddsCount++
+      }
+    })
+
+    const avgGoals = validGoalsCount > 0 ? Number((totalGoalsSum / validGoalsCount).toFixed(2)) : 0
+    const smallRate = total > 0 ? Number(((smallBallCount / total) * 100).toFixed(1)) : 0
+    const bigRate = total > 0 ? Number(((bigBallCount / total) * 100).toFixed(1)) : 0
+    const avgHOdds = handicapOddsCount > 0 ? Number((sumHandicapOdds / handicapOddsCount).toFixed(2)) : 0
+
+    const goalsRates = {}
+    goalKeys.forEach(k => {
+      goalsRates[k] = total > 0 ? Number(((goalsDist[k] / total) * 100).toFixed(1)) : 0
+    })
+
+    const sortedGoals = goalKeys
+      .map(k => ({ key: k, count: goalsDist[k] || 0, rate: goalsRates[k] || 0 }))
+      .sort((x, y) => y.count - x.count)
+
+    const topGoals = sortedGoals.slice(0, 2).filter(x => x.count > 0)
+    const maxGoalKey = sortedGoals[0] && sortedGoals[0].count > 0 ? sortedGoals[0].key : null
+
+    return {
+      ...b,
+      total,
+      percentOfAll: list.length > 0 ? Number(((total / list.length) * 100).toFixed(1)) : 0,
+      avgGoals,
+      smallRate,
+      bigRate,
+      avgHOdds,
+      goalsDist,
+      goalsRates,
+      topGoals,
+      maxGoalKey
+    }
+  })
+})
+
+const displayedZeroGoalsBuckets = computed(() => {
+  if (hideZeroEmptyBuckets.value) {
+    return zeroGoalsStatsBuckets.value.filter(b => b.total > 0)
+  }
+  return zeroGoalsStatsBuckets.value
+})
+
 // 总体汇总 KPI
 const totalStats = computed(() => {
   const list = filteredMatches.value
@@ -2888,6 +3496,7 @@ const totalStats = computed(() => {
 const updateCharts = () => {
   renderSteppedChart()
   renderGoalsChart()
+  renderZeroGoalsChart()
 }
 
 const renderSteppedChart = () => {
@@ -3061,6 +3670,160 @@ const renderGoalsChart = () => {
   goalsChartInstance.setOption(option, true)
 }
 
+const renderZeroGoalsChart = () => {
+  if (!zeroGoalsChartRef.value) return
+  if (!zeroGoalsChartInstance) {
+    zeroGoalsChartInstance = echarts.init(zeroGoalsChartRef.value)
+  }
+
+  const buckets = displayedZeroGoalsBuckets.value
+  const xLabels = buckets.map(b => b.label)
+  const isPercent = zeroGoalsChartMode.value === 'PERCENT'
+
+  // 0~7+球 8个进球数档位及对应配色
+  const goalConfigs = [
+    { key: '0', name: '0球', color: '#10b981' },
+    { key: '1', name: '1球', color: '#06b6d4' },
+    { key: '2', name: '2球', color: '#3b82f6' },
+    { key: '3', name: '3球', color: '#a855f7' },
+    { key: '4', name: '4球', color: '#f59e0b' },
+    { key: '5', name: '5球', color: '#f97316' },
+    { key: '6', name: '6球', color: '#f43f5e' },
+    { key: '7+', name: '7+球', color: '#ec4899' }
+  ]
+
+  // 构建各进球数的堆叠柱体系列
+  const barSeries = goalConfigs.map(cfg => {
+    return {
+      name: cfg.name,
+      type: 'bar',
+      stack: 'goalsStack',
+      barMaxWidth: 28,
+      itemStyle: {
+        color: cfg.color
+      },
+      data: buckets.map(b => {
+        if (b.total === 0) return 0
+        return isPercent ? b.goalsRates[cfg.key] : b.goalsDist[cfg.key]
+      })
+    }
+  })
+
+  // 场均总进球数趋势折线（右 Y 轴）
+  const avgGoalsSeries = {
+    name: '场均总进球数',
+    type: 'line',
+    yAxisIndex: 1,
+    smooth: true,
+    symbol: 'circle',
+    symbolSize: 6,
+    itemStyle: { color: '#fbbf24' },
+    lineStyle: { width: 2.5, color: '#fbbf24' },
+    data: buckets.map(b => (b.total > 0 ? b.avgGoals : null))
+  }
+
+  const option = {
+    backgroundColor: 'transparent',
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      backgroundColor: '#090d16',
+      borderColor: '#334155',
+      textStyle: { color: '#e2e8f0', fontSize: 12 },
+      formatter: (params) => {
+        if (!params || params.length === 0) return ''
+        const title = params[0].name
+        const b = buckets.find(item => item.label === title)
+        let html = `<div class="font-bold text-amber-300 mb-1 border-b border-slate-700 pb-1">0球赔率档位: ${title}</div>`
+        if (b) {
+          html += `<div class="text-[11px] text-slate-300 mb-1.5 flex justify-between gap-4">
+            <span>样本场次: <strong class="text-white">${b.total}</strong> 场 (${b.percentOfAll}%)</span>
+            <span>场均进球: <strong class="text-amber-400">${b.avgGoals}</strong> 球</span>
+          </div>`
+          if (b.total > 0) {
+            html += `<div class="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] mb-1.5 border-t border-slate-800 pt-1">`
+            goalConfigs.forEach(cfg => {
+              const count = b.goalsDist[cfg.key] || 0
+              const rate = b.goalsRates[cfg.key] || 0
+              const isDominant = b.maxGoalKey === cfg.key && count > 0
+              html += `<div class="flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1">
+                  <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${cfg.color}"></span>
+                  <span class="${isDominant ? 'font-bold text-white' : 'text-slate-400'}">${cfg.name}</span>
+                </span>
+                <span class="font-mono ${isDominant ? 'text-amber-300 font-bold' : 'text-slate-300'}">${count}场 (${rate}%)</span>
+              </div>`
+            })
+            html += `</div>`
+            html += `<div class="text-[10px] text-slate-400 border-t border-slate-800 pt-1 flex justify-between">
+              <span>小球(≤2): <strong class="text-emerald-400">${b.smallRate}%</strong></span>
+              <span>大球(≥3): <strong class="text-orange-400">${b.bigRate}%</strong></span>
+            </div>`
+          } else {
+            html += `<div class="text-[11px] text-slate-500 italic">当前筛选条件下暂无该赔率样本</div>`
+          }
+        }
+        return html
+      }
+    },
+    legend: {
+      data: [...goalConfigs.map(c => c.name), '场均总进球数'],
+      top: 0,
+      textStyle: { color: '#94a3b8', fontSize: 11 },
+      itemWidth: 10,
+      itemHeight: 10
+    },
+    grid: {
+      top: 38,
+      right: 48,
+      bottom: 28,
+      left: 48
+    },
+    xAxis: {
+      type: 'category',
+      data: xLabels,
+      axisLabel: {
+        color: '#94a3b8',
+        fontSize: 10,
+        interval: 0,
+        rotate: buckets.length > 15 ? 40 : 0
+      },
+      axisLine: { lineStyle: { color: '#334155' } }
+    },
+    yAxis: [
+      {
+        type: 'value',
+        name: isPercent ? '进球占比(%)' : '场次(场)',
+        nameTextStyle: { color: '#64748b', fontSize: 10 },
+        max: isPercent ? 100 : null,
+        min: 0,
+        axisLabel: {
+          color: '#94a3b8',
+          fontSize: 10,
+          formatter: isPercent ? '{value}%' : '{value}'
+        },
+        splitLine: { lineStyle: { color: '#1e293b', type: 'dashed' } }
+      },
+      {
+        type: 'value',
+        name: '场均进球(球)',
+        nameTextStyle: { color: '#fbbf24', fontSize: 10 },
+        min: 0,
+        position: 'right',
+        axisLabel: {
+          color: '#fbbf24',
+          fontSize: 10,
+          formatter: '{value}'
+        },
+        splitLine: { show: false }
+      }
+    ],
+    series: [...barSeries, avgGoalsSeries]
+  }
+
+  zeroGoalsChartInstance.setOption(option, true)
+}
+
 // 选中某个分桶
 const selectBucket = (b) => {
   ElMessage.info(`已选中赔率区间: ${b.label}，当前筛选下共有 ${b.totalCount} 场比赛`)
@@ -3118,22 +3881,30 @@ const triggerAutoDeduce = () => {
 
   // 3. 让球赛果与穿盘
   const hVal = form.value.handicapValue != null ? Number(form.value.handicapValue) : -1.0
-  let diff = 0
   if (form.value.handicapSide === 'HOME') {
-    diff = (hg - ag) + hVal
+    const diff = (hg - ag) + hVal
+    if (diff > 0.001) {
+      form.value.handicapResult = 'WIN' // 主让打穿 -> 让胜
+      form.value.isBreak = true
+    } else if (Math.abs(diff) <= 0.001) {
+      form.value.handicapResult = 'DRAW'
+      form.value.isBreak = false
+    } else {
+      form.value.handicapResult = 'LOSS'
+      form.value.isBreak = false
+    }
   } else {
-    diff = (ag - hg) + hVal
-  }
-
-  if (diff > 0.001) {
-    form.value.handicapResult = 'WIN'
-    form.value.isBreak = true
-  } else if (Math.abs(diff) <= 0.001) {
-    form.value.handicapResult = 'DRAW'
-    form.value.isBreak = false
-  } else {
-    form.value.handicapResult = 'LOSS'
-    form.value.isBreak = false
+    const diff = (ag - hg) + hVal
+    if (diff > 0.001) {
+      form.value.handicapResult = 'LOSS' // 客让打穿 -> 体彩彩果为【让负】！
+      form.value.isBreak = true
+    } else if (Math.abs(diff) <= 0.001) {
+      form.value.handicapResult = 'DRAW'
+      form.value.isBreak = false
+    } else {
+      form.value.handicapResult = 'WIN' // 客让输盘(主不败) -> 体彩彩果为【让胜】！
+      form.value.isBreak = false
+    }
   }
 
   // 4. 半全场推断
@@ -3183,13 +3954,24 @@ const batchItemDeduce = (item) => {
   }
 
   const hVal = item.handicapValue != null ? Number(item.handicapValue) : -1.0
-  const diff = item.handicapSide === 'HOME' ? ((hg - ag) + hVal) : ((ag - hg) + hVal)
-  if (diff > 0.001) {
-    item.handicapResult = 'WIN'
-    item.isBreak = true
+  if (item.handicapSide === 'HOME') {
+    const diff = (hg - ag) + hVal
+    if (diff > 0.001) {
+      item.handicapResult = 'WIN'
+      item.isBreak = true
+    } else {
+      item.handicapResult = Math.abs(diff) <= 0.001 ? 'DRAW' : 'LOSS'
+      item.isBreak = false
+    }
   } else {
-    item.handicapResult = diff === 0 ? 'DRAW' : 'LOSS'
-    item.isBreak = false
+    const diff = (ag - hg) + hVal
+    if (diff > 0.001) {
+      item.handicapResult = 'LOSS' // 客让打穿 -> 让负
+      item.isBreak = true
+    } else {
+      item.handicapResult = Math.abs(diff) <= 0.001 ? 'DRAW' : 'WIN'
+      item.isBreak = false
+    }
   }
 
   const half = item.halfScore
@@ -3230,6 +4012,7 @@ const openCreateModal = () => {
     handicapResultOdds: 2.35,
     halfFullResult: '',
     totalGoals: null,
+    zeroGoalsOdds: null,
     isBreak: false,
     remarks: ''
   }
@@ -3247,17 +4030,46 @@ const openEditModal = (m) => {
   matchModalVisible.value = true
 }
 
+const cleanPayload = (data) => {
+  const p = { ...data }
+  const numericFields = [
+    'homeWinOdds', 'drawOdds', 'awayWinOdds', 'handicapValue',
+    'handicapOdds', 'resultOdds', 'handicapResultOdds', 'zeroGoalsOdds', 'totalGoals'
+  ]
+  numericFields.forEach(k => {
+    if (p[k] === '' || p[k] === undefined || (typeof p[k] === 'number' && isNaN(p[k]))) {
+      p[k] = null
+    } else if (p[k] != null) {
+      p[k] = Number(p[k])
+    }
+  })
+  if (!p.handicapOdds) {
+    p.handicapOdds = p.handicapSide === 'AWAY' ? p.awayWinOdds : p.homeWinOdds
+  }
+  if (!p.matchResult) {
+    p.matchResult = 'HOME_WIN'
+  }
+  if (!p.resultOdds) {
+    p.resultOdds = p.homeWinOdds || 1.50
+  }
+  if (p.isBreak == null) {
+    p.isBreak = false
+  }
+  return p
+}
+
 const saveMatchRecord = async () => {
   if (!form.value.matchDate || !form.value.homeTeam || !form.value.awayTeam) {
     ElMessage.warning('请完整填写比赛日期和主客队名称')
     return
   }
+  const payload = cleanPayload(form.value)
   try {
     if (isEditMode.value) {
-      await api.updateHandicapMatchRecord(form.value.id, form.value)
+      await api.updateHandicapMatchRecord(payload.id, payload)
       ElMessage.success('比赛记录更新成功！')
     } else {
-      await api.createHandicapMatchRecord(form.value)
+      await api.createHandicapMatchRecord(payload)
       ElMessage.success('单场比赛开奖记录录入成功！')
     }
     matchModalVisible.value = false
@@ -3300,6 +4112,7 @@ const openBatchModal = () => {
       handicapOdds: 1.50,
       halfScore: '',
       fullScore: '',
+      zeroGoalsOdds: null,
       isBreak: false
     }
   ]
@@ -3320,6 +4133,7 @@ const addBatchRow = () => {
     handicapOdds: 1.50,
     halfScore: '',
     fullScore: '',
+    zeroGoalsOdds: null,
     isBreak: false
   })
 }
@@ -3329,7 +4143,9 @@ const removeBatchRow = (idx) => {
 }
 
 const saveBatchRecords = async () => {
-  const validList = batchList.value.filter(item => item.homeTeam && item.awayTeam)
+  const validList = batchList.value
+    .filter(item => item.homeTeam && item.awayTeam)
+    .map(item => cleanPayload(item))
   if (validList.length === 0) {
     ElMessage.warning('请至少填写一场有效的主客队比赛')
     return
@@ -3358,6 +4174,19 @@ const applySimPreset = (p) => {
   simulateForm.value.awayWinOdds = p.away
   simulateForm.value.tolerance = p.tol
   simulateForm.value.handicapValue = p.val
+  if (p.zero) {
+    simulateForm.value.zeroGoalsOdds = p.zero
+    if (simulateForm.value.goalsOdds) {
+      simulateForm.value.goalsOdds['0'] = p.zero
+    }
+  }
+  runSimulation()
+}
+
+const onSimZeroGoalsChange = () => {
+  if (simulateForm.value.zeroGoalsOdds && simulateForm.value.goalsOdds) {
+    simulateForm.value.goalsOdds['0'] = simulateForm.value.zeroGoalsOdds
+  }
   runSimulation()
 }
 
@@ -3567,24 +4396,34 @@ const computeLocalSimulation = () => {
 
     if (m.isBreak) brk++
 
-    // 让球胜平负统计
-    let hr = m.handicapResult
-    if (!hr || !hr.trim()) {
-      if (m.isBreak) {
-        hr = 'WIN'
-      } else if (m.fullScore && m.fullScore.includes(':')) {
-        try {
-          const parts = m.fullScore.split(':')
-          const hg = parseInt(parts[0].trim())
-          const ag = parseInt(parts[1].trim())
-          const hVal = m.handicapValue != null ? Number(m.handicapValue) : -1.0
-          const diff = (m.handicapSide || 'HOME').toUpperCase() === 'HOME'
-            ? (hg - ag) + hVal
-            : (ag - hg) + hVal
-          if (diff > 0.001) hr = 'WIN'
+    // 让球胜平负统计 (WIN=让胜, DRAW=让平, LOSS=让负)
+    let hr = null
+    if (m.fullScore && m.fullScore.includes(':')) {
+      try {
+        const parts = m.fullScore.split(':')
+        const hg = parseInt(parts[0].trim())
+        const ag = parseInt(parts[1].trim())
+        const hVal = m.handicapValue != null ? Number(m.handicapValue) : -1.0
+        if ((m.handicapSide || 'HOME').toUpperCase() === 'AWAY') {
+          const diff = (ag - hg) + hVal
+          if (diff > 0.001) hr = 'LOSS' // 客让打穿 -> 体彩让负！
           else if (Math.abs(diff) <= 0.001) hr = 'DRAW'
-          else hr = 'LOSS'
-        } catch (e) {}
+          else hr = 'WIN' // 客让下盘 -> 体彩让胜！
+        } else {
+          const diff = (hg - ag) + hVal
+          if (diff > 0.001) hr = 'WIN' // 主让打穿 -> 体彩让胜！
+          else if (Math.abs(diff) <= 0.001) hr = 'DRAW'
+          else hr = 'LOSS' // 主让下盘 -> 体彩让负！
+        }
+      } catch (e) {}
+    }
+    if (!hr) {
+      if (m.isBreak) {
+        hr = (m.handicapSide || 'HOME').toUpperCase() === 'AWAY' ? 'LOSS' : 'WIN'
+      } else if (m.handicapResult) {
+        hr = m.handicapResult
+      } else {
+        hr = (m.handicapSide || 'HOME').toUpperCase() === 'AWAY' ? 'WIN' : 'LOSS'
       }
     }
     if (hr === 'WIN') hWin++
@@ -3668,9 +4507,11 @@ const computeLocalSimulation = () => {
 
   // 2. 让球胜平负
   const handicapRoiList = []
+  const isAway = f.handicapSide === 'AWAY'
   if (hhOdds > 0) {
     const item = {
-      category: 'HANDICAP', categoryName: '让球胜平负', optionKey: 'HANDICAP_WIN', optionName: '让胜',
+      category: 'HANDICAP', categoryName: '让球胜平负', optionKey: 'HANDICAP_WIN',
+      optionName: isAway ? '让胜 (下盘)' : '让胜 (穿盘)',
       odds: hhOdds, hitCount: hWin, sampleCount, probability: hWinProb, roi: hWinRoi, isValue: hWinRoi > 0
     }
     handicapRoiList.push(item)
@@ -3678,7 +4519,8 @@ const computeLocalSimulation = () => {
   }
   if (hdOdds > 0) {
     const item = {
-      category: 'HANDICAP', categoryName: '让球胜平负', optionKey: 'HANDICAP_DRAW', optionName: '让平',
+      category: 'HANDICAP', categoryName: '让球胜平负', optionKey: 'HANDICAP_DRAW',
+      optionName: '让平 (卡盘)',
       odds: hdOdds, hitCount: hDraw, sampleCount, probability: hDrawProb, roi: hDrawRoi, isValue: hDrawRoi > 0
     }
     handicapRoiList.push(item)
@@ -3686,7 +4528,8 @@ const computeLocalSimulation = () => {
   }
   if (haOdds > 0) {
     const item = {
-      category: 'HANDICAP', categoryName: '让球胜平负', optionKey: 'HANDICAP_LOSS', optionName: '让负',
+      category: 'HANDICAP', categoryName: '让球胜平负', optionKey: 'HANDICAP_LOSS',
+      optionName: isAway ? '让负 (穿盘)' : '让负 (下盘)',
       odds: haOdds, hitCount: hLoss, sampleCount, probability: hLossProb, roi: hLossRoi, isValue: hLossRoi > 0
     }
     handicapRoiList.push(item)
@@ -3781,6 +4624,119 @@ const computeLocalSimulation = () => {
   // 天梯总排序
   allRoiRankings.sort((a, b) => b.roi - a.roi)
 
+  // 6. 进球数全景打出概率表 (0~7+球)
+  const goalsProbList = []
+  const allGoalKeys = ['0', '1', '2', '3', '4', '5', '6', '7+']
+  allGoalKeys.forEach(gKey => {
+    const isSevenPlus = gKey.startsWith('7') || gKey.includes('7+')
+    const targetNum = !isSevenPlus ? parseInt(gKey) : -1
+    let hit = 0
+    matched.forEach(m => {
+      if (m.totalGoals == null) return
+      if (isSevenPlus) {
+        if (Number(m.totalGoals) >= 7) hit++
+      } else if (Number(m.totalGoals) === targetNum) {
+        hit++
+      }
+    })
+    const prob = sampleCount > 0 ? Number(((hit / sampleCount) * 100).toFixed(2)) : 0
+    const o = f.goalsOdds ? f.goalsOdds[gKey] : null
+    let roi = null
+    let isValue = false
+    if (o && Number(o) > 1.0) {
+      roi = Number((((hit / sampleCount) * Number(o) - 1) * 100).toFixed(2))
+      isValue = roi > 0
+    }
+    goalsProbList.push({
+      goals: gKey,
+      goalsName: isSevenPlus ? '7+球' : `${gKey}球`,
+      hitCount: hit,
+      probability: prob,
+      odds: o ? Number(o) : null,
+      roi,
+      isValue
+    })
+  })
+
+  // 7. 0球赔率与让球方赔率双维度关联分析
+  let twoDimensionAnalysis = null
+  const inputZeroOdds = f.zeroGoalsOdds ? Number(f.zeroGoalsOdds) : null
+  const zeroTol = Number(f.zeroGoalsTolerance || 1.00)
+  if (inputZeroOdds && inputZeroOdds > 1.0) {
+    const minZero = inputZeroOdds - zeroTol
+    const maxZero = inputZeroOdds + zeroTol
+    const dualMatched = matched.filter(m => {
+      const z = m.zeroGoalsOdds != null ? Number(m.zeroGoalsOdds) : null
+      if (z == null || z <= 1.0) return false
+      return z >= minZero && z <= maxZero
+    })
+
+    const dualSampleCount = dualMatched.length
+    let dualAvgGoals = null
+    let dualTopGoals = '--'
+    const dualGoalsProbMap = {}
+
+    if (dualSampleCount > 0) {
+      const dualGoalCounts = {}
+      let totalGoalsSum = 0
+      let validGoalsCount = 0
+      dualMatched.forEach(m => {
+        if (m.totalGoals != null) {
+          const g = Number(m.totalGoals)
+          totalGoalsSum += g
+          validGoalsCount++
+          const key = g >= 7 ? '7+球' : `${g}球`
+          dualGoalCounts[key] = (dualGoalCounts[key] || 0) + 1
+        }
+      })
+      if (validGoalsCount > 0) {
+        dualAvgGoals = Number((totalGoalsSum / validGoalsCount).toFixed(2))
+      }
+
+      let topCount = -1
+      let topKey = '--'
+      const sortedKeys = ['0球', '1球', '2球', '3球', '4球', '5球', '6球', '7+球']
+      sortedKeys.forEach(k => {
+        const c = dualGoalCounts[k] || 0
+        if (c > 0) {
+          const p = Number(((c / dualSampleCount) * 100).toFixed(1))
+          dualGoalsProbMap[k] = p
+          if (c > topCount) {
+            topCount = c
+            topKey = k
+          }
+        }
+      })
+      dualTopGoals = `${topKey} (${topCount}场, ${((topCount / dualSampleCount) * 100).toFixed(1)}%)`
+    }
+
+    let correlationInsight = ''
+    if (dualSampleCount < 3) {
+      correlationInsight = `当前让球赔率 [${minOdds.toFixed(2)}~${maxOdds.toFixed(2)}] 与 0球赔率 [${minZero.toFixed(2)}~${maxZero.toFixed(2)}] 双维度交集样本较少(${dualSampleCount}场)，建议适当放宽容差或参考单维度全盘大数趋势。`
+    } else {
+      const avg = dualAvgGoals != null ? dualAvgGoals : 0
+      if (avg <= 2.2) {
+        correlationInsight = `双维度聚焦强共振：0球赔率(${inputZeroOdds.toFixed(2)})压低且让球赔率集中，样本场均仅${avg}球，小球/防守焦灼态势极其显著！`
+      } else if (avg >= 3.2) {
+        correlationInsight = `双维度大球发散：让球方实力优势叠加0球赔率超标(${inputZeroOdds.toFixed(2)})，场均进球高达${avg}球，深度穿盘或进攻对攻概率剧增！`
+      } else {
+        correlationInsight = `双维度常态博弈：让球胜赔与0球赔率匹配中水标准，场均${avg}球，高发进球集中在【${dualTopGoals}】。`
+      }
+    }
+
+    twoDimensionAnalysis = {
+      inputHandicapOdds: targetOdds,
+      inputZeroGoalsOdds: inputZeroOdds,
+      dualOddsRangeDesc: `胜赔 [${minOdds.toFixed(2)}~${maxOdds.toFixed(2)}] × 0球赔 [${minZero.toFixed(2)}~${maxZero.toFixed(2)}]`,
+      dualSampleCount,
+      dualAvgGoals,
+      dualTopGoals,
+      dualGoalsProbMap,
+      correlationInsight,
+      correlationMatrix: []
+    }
+  }
+
   let advice = ''
   if (maxRoi > 0) {
     advice = `🔥 【高价值发现】胜平负历史样本中【${bestChoiceName}】期望回报率(ROI)为 +${maxRoi}%，存在超额正向数学期望（Value Bet）！`
@@ -3796,7 +4752,8 @@ const computeLocalSimulation = () => {
 
   advice += ` 历史样本开奖分布：主胜 ${hwProb}%，平局 ${drProb}%，客胜 ${awProb}%。`
   if (brkProb >= 50) {
-    advice += ` 穿盘率达 ${brkProb}%，让球方打穿能力显著，可优先参考让球胜盘口。`
+    const breakTarget = f.handicapSide === 'AWAY' ? '【让负】(客让打穿)' : '【让胜】(主让打穿)'
+    advice += ` 穿盘率达 ${brkProb}%，让球方打穿能力显著，可优先参考${breakTarget}盘口。`
   } else {
     advice += ` 穿盘率为 ${brkProb}%，卡盘/冷门下盘风险偏高，让球玩法宜谨慎防平/防下。`
   }
@@ -3835,6 +4792,8 @@ const computeLocalSimulation = () => {
     goalsRoiList,
     halfFullRoiList,
     scoreRoiList,
+    goalsProbList,
+    twoDimensionAnalysis,
     sampleMatches: matched.slice(0, 20).map(m => ({
       id: m.id,
       matchDate: m.matchDate,
@@ -3884,6 +4843,8 @@ const runSimulation = async () => {
       handicapDrawOdds: simulateForm.value.handicapDrawOdds ? Number(simulateForm.value.handicapDrawOdds) : null,
       handicapAwayWinOdds: simulateForm.value.handicapAwayWinOdds ? Number(simulateForm.value.handicapAwayWinOdds) : null,
       tolerance: Number(simulateForm.value.tolerance || 0.10),
+      zeroGoalsOdds: simulateForm.value.zeroGoalsOdds ? Number(simulateForm.value.zeroGoalsOdds) : null,
+      zeroGoalsTolerance: simulateForm.value.zeroGoalsTolerance ? Number(simulateForm.value.zeroGoalsTolerance) : null,
       goalsOdds: goalsOddsMap,
       halfFullOdds: halfFullOddsMap,
       scoreOdds: scoreOddsMap
@@ -3903,6 +4864,7 @@ const runSimulation = async () => {
 const handleResize = () => {
   steppedChartInstance?.resize()
   goalsChartInstance?.resize()
+  zeroGoalsChartInstance?.resize()
 }
 
 onMounted(() => {
@@ -3915,10 +4877,11 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', handleResize)
   steppedChartInstance?.dispose()
   goalsChartInstance?.dispose()
+  zeroGoalsChartInstance?.dispose()
 })
 
 // 监听4大维度变化自适应更新图表
-watch([steppedBuckets, filteredMatches, sideFilter, leagueFilter, timePreset, dateRange], () => {
+watch([steppedBuckets, filteredMatches, sideFilter, leagueFilter, timePreset, dateRange, zeroGoalsChartMode, hideZeroEmptyBuckets], () => {
   nextTick(() => {
     updateCharts()
   })

@@ -164,6 +164,140 @@ public class HandicapMatchSimulationVO {
     @Schema(description = "准确比分玩法选项ROI列表")
     private List<RoiItemVO> scoreRoiList;
 
+    @Schema(description = "输入的0球赔率 (若提供，将开启双维度关联)", example = "9.50")
+    private BigDecimal inputZeroGoalsOdds;
+
+    @Schema(description = "总进球数打出概率与期望ROI全景列表 (0~7+球)")
+    private List<GoalProbItemVO> goalsProbList;
+
+    @Schema(description = "0球赔率与让球方赔率双维度关联分析")
+    private TwoDimensionAnalysisVO twoDimensionAnalysis;
+
+    @Schema(description = "总进球数打出概率与期望ROI明细项")
+    public static class GoalProbItemVO {
+        private String goals;
+        private String goalsName;
+        private Integer hitCount;
+        private Integer sampleCount;
+        private BigDecimal probability;
+        private BigDecimal odds;
+        private BigDecimal roi;
+        private Boolean isValue;
+
+        public GoalProbItemVO() {}
+
+        public GoalProbItemVO(String goals, String goalsName, Integer hitCount, Integer sampleCount,
+                              BigDecimal probability, BigDecimal odds, BigDecimal roi, Boolean isValue) {
+            this.goals = goals;
+            this.goalsName = goalsName;
+            this.hitCount = hitCount;
+            this.sampleCount = sampleCount;
+            this.probability = probability;
+            this.odds = odds;
+            this.roi = roi;
+            this.isValue = isValue;
+        }
+
+        public String getGoals() { return goals; }
+        public void setGoals(String goals) { this.goals = goals; }
+
+        public String getGoalsName() { return goalsName; }
+        public void setGoalsName(String goalsName) { this.goalsName = goalsName; }
+
+        public Integer getHitCount() { return hitCount; }
+        public void setHitCount(Integer hitCount) { this.hitCount = hitCount; }
+
+        public Integer getSampleCount() { return sampleCount; }
+        public void setSampleCount(Integer sampleCount) { this.sampleCount = sampleCount; }
+
+        public BigDecimal getProbability() { return probability; }
+        public void setProbability(BigDecimal probability) { this.probability = probability; }
+
+        public BigDecimal getOdds() { return odds; }
+        public void setOdds(BigDecimal odds) { this.odds = odds; }
+
+        public BigDecimal getRoi() { return roi; }
+        public void setRoi(BigDecimal roi) { this.roi = roi; }
+
+        public Boolean getIsValue() { return isValue; }
+        public void setIsValue(Boolean isValue) { this.isValue = isValue; }
+    }
+
+    @Schema(description = "0球赔率与让球方赔率双维度关联分析VO")
+    public static class TwoDimensionAnalysisVO {
+        private BigDecimal inputHandicapOdds;
+        private BigDecimal inputZeroGoalsOdds;
+        private Integer dualSampleCount;
+        private String dualOddsRangeDesc;
+        private BigDecimal dualAvgGoals;
+        private Map<String, BigDecimal> dualGoalsProbMap;
+        private String dualTopGoals;
+        private String correlationInsight;
+        private List<MatrixCellVO> correlationMatrix;
+
+        public TwoDimensionAnalysisVO() {}
+
+        public BigDecimal getInputHandicapOdds() { return inputHandicapOdds; }
+        public void setInputHandicapOdds(BigDecimal inputHandicapOdds) { this.inputHandicapOdds = inputHandicapOdds; }
+
+        public BigDecimal getInputZeroGoalsOdds() { return inputZeroGoalsOdds; }
+        public void setInputZeroGoalsOdds(BigDecimal inputZeroGoalsOdds) { this.inputZeroGoalsOdds = inputZeroGoalsOdds; }
+
+        public Integer getDualSampleCount() { return dualSampleCount; }
+        public void setDualSampleCount(Integer dualSampleCount) { this.dualSampleCount = dualSampleCount; }
+
+        public String getDualOddsRangeDesc() { return dualOddsRangeDesc; }
+        public void setDualOddsRangeDesc(String dualOddsRangeDesc) { this.dualOddsRangeDesc = dualOddsRangeDesc; }
+
+        public BigDecimal getDualAvgGoals() { return dualAvgGoals; }
+        public void setDualAvgGoals(BigDecimal dualAvgGoals) { this.dualAvgGoals = dualAvgGoals; }
+
+        public Map<String, BigDecimal> getDualGoalsProbMap() { return dualGoalsProbMap; }
+        public void setDualGoalsProbMap(Map<String, BigDecimal> dualGoalsProbMap) { this.dualGoalsProbMap = dualGoalsProbMap; }
+
+        public String getDualTopGoals() { return dualTopGoals; }
+        public void setDualTopGoals(String dualTopGoals) { this.dualTopGoals = dualTopGoals; }
+
+        public String getCorrelationInsight() { return correlationInsight; }
+        public void setCorrelationInsight(String correlationInsight) { this.correlationInsight = correlationInsight; }
+
+        public List<MatrixCellVO> getCorrelationMatrix() { return correlationMatrix; }
+        public void setCorrelationMatrix(List<MatrixCellVO> correlationMatrix) { this.correlationMatrix = correlationMatrix; }
+    }
+
+    @Schema(description = "双维度关联矩阵单元格VO")
+    public static class MatrixCellVO {
+        private String handicapOddsRange;
+        private String zeroOddsRange;
+        private Integer count;
+        private BigDecimal avgGoals;
+        private String topGoals;
+
+        public MatrixCellVO() {}
+
+        public MatrixCellVO(String handicapOddsRange, String zeroOddsRange, Integer count, BigDecimal avgGoals, String topGoals) {
+            this.handicapOddsRange = handicapOddsRange;
+            this.zeroOddsRange = zeroOddsRange;
+            this.count = count;
+            this.avgGoals = avgGoals;
+            this.topGoals = topGoals;
+        }
+
+        public String getHandicapOddsRange() { return handicapOddsRange; }
+        public void setHandicapOddsRange(String handicapOddsRange) { this.handicapOddsRange = handicapOddsRange; }
+
+        public String getZeroOddsRange() { return zeroOddsRange; }
+        public void setZeroOddsRange(String zeroOddsRange) { this.zeroOddsRange = zeroOddsRange; }
+
+        public Integer getCount() { return count; }
+        public void setCount(Integer count) { this.count = count; }
+
+        public BigDecimal getAvgGoals() { return avgGoals; }
+        public void setAvgGoals(BigDecimal avgGoals) { this.avgGoals = avgGoals; }
+
+        public String getTopGoals() { return topGoals; }
+        public void setTopGoals(String topGoals) { this.topGoals = topGoals; }
+    }
 
     public static class RoiItemVO {
         private String category;
@@ -746,6 +880,30 @@ public class HandicapMatchSimulationVO {
 
     public void setHandicapRoiList(List<RoiItemVO> handicapRoiList) {
         this.handicapRoiList = handicapRoiList;
+    }
+
+    public BigDecimal getInputZeroGoalsOdds() {
+        return inputZeroGoalsOdds;
+    }
+
+    public void setInputZeroGoalsOdds(BigDecimal inputZeroGoalsOdds) {
+        this.inputZeroGoalsOdds = inputZeroGoalsOdds;
+    }
+
+    public List<GoalProbItemVO> getGoalsProbList() {
+        return goalsProbList;
+    }
+
+    public void setGoalsProbList(List<GoalProbItemVO> goalsProbList) {
+        this.goalsProbList = goalsProbList;
+    }
+
+    public TwoDimensionAnalysisVO getTwoDimensionAnalysis() {
+        return twoDimensionAnalysis;
+    }
+
+    public void setTwoDimensionAnalysis(TwoDimensionAnalysisVO twoDimensionAnalysis) {
+        this.twoDimensionAnalysis = twoDimensionAnalysis;
     }
 }
 

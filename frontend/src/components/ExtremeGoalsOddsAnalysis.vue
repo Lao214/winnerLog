@@ -37,20 +37,18 @@
             <span>单场预测测算 (AI)</span>
           </button>
 
-          <button
-            @click="openBatchModal"
-            class="px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600/80 hover:bg-indigo-500 text-white shadow-sm shadow-indigo-600/25 transition flex items-center gap-1.5"
-          >
-            <span>📑</span>
-            <span>按天批量录入</span>
-          </button>
+          <div class="px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-300 flex items-center gap-1.5 shadow-sm">
+            <span>💡</span>
+            <span>已打通：由【单场精细步幅】录入0球赔率自动同步，无需重复录入</span>
+          </div>
 
           <button
             @click="openCreateModal"
-            class="px-3.5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-lg shadow-emerald-500/25 transition flex items-center gap-1.5"
+            class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition flex items-center gap-1"
+            title="如需单独补充历史极端进球赔率亦可在此手动录入"
           >
             <span>➕</span>
-            <span>录入单场数据</span>
+            <span>手动补录</span>
           </button>
         </div>
       </div>

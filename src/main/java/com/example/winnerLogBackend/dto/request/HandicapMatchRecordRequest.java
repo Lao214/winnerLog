@@ -58,6 +58,9 @@ public class HandicapMatchRecordRequest {
     @Schema(description = "让球方获胜赔率 (不填则自动按主让/客让取对应胜赔)", example = "1.55")
     private BigDecimal handicapOdds;
 
+    @Schema(description = "0球打出赔率 (总进球玩法0球赔率)", example = "9.50")
+    private BigDecimal zeroGoalsOdds;
+
     @Schema(description = "半场比分", example = "1:0")
     private String halfScore;
 
@@ -272,6 +275,14 @@ public class HandicapMatchRecordRequest {
 
     public void setMatchSystem(String matchSystem) {
         this.matchSystem = matchSystem;
+    }
+
+    public BigDecimal getZeroGoalsOdds() {
+        return zeroGoalsOdds;
+    }
+
+    public void setZeroGoalsOdds(BigDecimal zeroGoalsOdds) {
+        this.zeroGoalsOdds = zeroGoalsOdds;
     }
 }
 

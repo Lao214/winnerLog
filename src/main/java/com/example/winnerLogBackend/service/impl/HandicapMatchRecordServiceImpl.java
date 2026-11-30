@@ -164,9 +164,13 @@ public class HandicapMatchRecordServiceImpl implements HandicapMatchRecordServic
             target.setIsBreak(src.getIsBreak());
         }
         target.setRemarks(src.getRemarks());
+        target.setZeroGoalsOdds(src.getZeroGoalsOdds());
     }
 
     private void overrideManualFields(HandicapMatchRecordRequest src, HandicapMatchRecord target) {
+        if (src.getZeroGoalsOdds() != null) {
+            target.setZeroGoalsOdds(src.getZeroGoalsOdds());
+        }
         if (src.getMatchSystem() != null && !src.getMatchSystem().trim().isEmpty()) {
             target.setMatchSystem(src.getMatchSystem().toUpperCase().trim());
         }
@@ -192,6 +196,8 @@ public class HandicapMatchRecordServiceImpl implements HandicapMatchRecordServic
             target.setHandicapResult(src.getHandicapResult().trim());
         }
     }
+
+
 
     @Override
     @Transactional(readOnly = true)
@@ -295,6 +301,8 @@ public class HandicapMatchRecordServiceImpl implements HandicapMatchRecordServic
             vo.setAdvice("库内当前在赔率 " + minOdds + " ~ " + maxOdds + " (" + vo.getMatchSystemDesc() + "·" + vo.getHandicapSideDesc() + ") 下暂无样本。建议调大容差步幅（如设为0.15或0.20），或录入历史比赛数据。");
             vo.setRiskLevel("HIGH");
             vo.setGoalsDistribution(Collections.emptyMap());
+            vo.setGoalsProbList(Collections.emptyList());
+            vo.setTwoDimensionAnalysis(null);
             vo.setAllRoiRankings(Collections.emptyList());
             vo.setHandicapRoiList(Collections.emptyList());
             vo.setGoalsRoiList(Collections.emptyList());
@@ -328,24 +336,37 @@ public class HandicapMatchRecordServiceImpl implements HandicapMatchRecordServic
                 breakCount++;
             }
 
-            // 统计让球结果 (WIN/DRAW/LOSS)
-            String hr = r.getHandicapResult();
-            if (hr == null || hr.trim().isEmpty()) {
+            // 准确推算竞彩官方让球胜平负彩果 (WIN=让胜, DRAW=让平, LOSS=让负)
+            String hr = null;
+            if (r.getFullScore() != null && r.getFullScore().contains(":")) {
+                try {
+                    String[] parts = r.getFullScore().split(":");
+                    int hg = Integer.parseInt(parts[0].trim());
+                    int ag = Integer.parseInt(parts[1].trim());
+                    double hVal = r.getHandicapValue() != null ? r.getHandicapValue().doubleValue() : -1.0;
+                    if ("AWAY".equalsIgnoreCase(r.getHandicapSide())) {
+                        double diff = (ag - hg) + hVal;
+                        if (diff > 0.001) hr = "LOSS"; // 客让打穿，体彩彩果为【让负】！
+                        else if (Math.abs(diff) <= 0.001) hr = "DRAW"; // 卡盘走水为【让平】
+                        else hr = "WIN"; // 客让下盘(主不败)为【让胜】
+                    } else {
+                        double diff = (hg - ag) + hVal;
+                        if (diff > 0.001) hr = "WIN"; // 主让打穿为【让胜】
+                        else if (Math.abs(diff) <= 0.001) hr = "DRAW"; // 卡盘走水为【让平】
+                        else hr = "LOSS"; // 主让下盘为【让负】
+                    }
+                } catch (Exception ignored) {}
+            }
+            if (hr == null) {
                 if (Boolean.TRUE.equals(r.getIsBreak())) {
-                    hr = "WIN";
-                } else if (r.getFullScore() != null && r.getFullScore().contains(":")) {
-                    try {
-                        String[] parts = r.getFullScore().split(":");
-                        int hg = Integer.parseInt(parts[0].trim());
-                        int ag = Integer.parseInt(parts[1].trim());
-                        double hVal = r.getHandicapValue() != null ? r.getHandicapValue().doubleValue() : -1.0;
-                        double diff = "HOME".equalsIgnoreCase(r.getHandicapSide()) ? (hg - ag) + hVal : (ag - hg) + hVal;
-                        if (diff > 0.001) hr = "WIN";
-                        else if (Math.abs(diff) <= 0.001) hr = "DRAW";
-                        else hr = "LOSS";
-                    } catch (Exception ignored) {}
+                    hr = "AWAY".equalsIgnoreCase(r.getHandicapSide()) ? "LOSS" : "WIN";
+                } else if (r.getHandicapResult() != null && !r.getHandicapResult().trim().isEmpty()) {
+                    hr = r.getHandicapResult().trim();
+                } else {
+                    hr = "AWAY".equalsIgnoreCase(r.getHandicapSide()) ? "WIN" : "LOSS";
                 }
             }
+
             if ("WIN".equalsIgnoreCase(hr)) {
                 hWin++;
             } else if ("DRAW".equalsIgnoreCase(hr)) {
@@ -480,9 +501,11 @@ public class HandicapMatchRecordServiceImpl implements HandicapMatchRecordServic
 
         // 2. 让球胜平负项加入天梯
         List<HandicapMatchSimulationVO.RoiItemVO> handicapRoiList = new ArrayList<>();
+        boolean isAway = "AWAY".equalsIgnoreCase(request.getHandicapSide());
         if (request.getHandicapHomeWinOdds() != null && request.getHandicapHomeWinOdds().compareTo(BigDecimal.ZERO) > 0) {
+            String name = isAway ? "让胜 (下盘)" : "让胜 (穿盘)";
             HandicapMatchSimulationVO.RoiItemVO item = new HandicapMatchSimulationVO.RoiItemVO(
-                    "HANDICAP", "让球胜平负", "HANDICAP_WIN", "让胜",
+                    "HANDICAP", "让球胜平负", "HANDICAP_WIN", name,
                     request.getHandicapHomeWinOdds(), hWin, sampleCount, hWinProb, hWinRoi, hWinRoi.compareTo(BigDecimal.ZERO) > 0
             );
             handicapRoiList.add(item);
@@ -490,15 +513,16 @@ public class HandicapMatchRecordServiceImpl implements HandicapMatchRecordServic
         }
         if (request.getHandicapDrawOdds() != null && request.getHandicapDrawOdds().compareTo(BigDecimal.ZERO) > 0) {
             HandicapMatchSimulationVO.RoiItemVO item = new HandicapMatchSimulationVO.RoiItemVO(
-                    "HANDICAP", "让球胜平负", "HANDICAP_DRAW", "让平",
+                    "HANDICAP", "让球胜平负", "HANDICAP_DRAW", "让平 (卡盘)",
                     request.getHandicapDrawOdds(), hDraw, sampleCount, hDrawProb, hDrawRoi, hDrawRoi.compareTo(BigDecimal.ZERO) > 0
             );
             handicapRoiList.add(item);
             allRoiRankings.add(item);
         }
         if (request.getHandicapAwayWinOdds() != null && request.getHandicapAwayWinOdds().compareTo(BigDecimal.ZERO) > 0) {
+            String name = isAway ? "让负 (穿盘)" : "让负 (下盘)";
             HandicapMatchSimulationVO.RoiItemVO item = new HandicapMatchSimulationVO.RoiItemVO(
-                    "HANDICAP", "让球胜平负", "HANDICAP_LOSS", "让负",
+                    "HANDICAP", "让球胜平负", "HANDICAP_LOSS", name,
                     request.getHandicapAwayWinOdds(), hLoss, sampleCount, hLossProb, hLossRoi, hLossRoi.compareTo(BigDecimal.ZERO) > 0
             );
             handicapRoiList.add(item);
@@ -646,7 +670,8 @@ public class HandicapMatchRecordServiceImpl implements HandicapMatchRecordServic
         sb.append(" 历史样本开奖分布：主胜 ").append(homeWinProb).append("%，平局 ")
           .append(drawProb).append("%，客胜 ").append(awayWinProb).append("%。");
         if (breakProb.compareTo(new BigDecimal("50.00")) >= 0) {
-            sb.append(" 穿盘率达 ").append(breakProb).append("%，让球方打穿能力显著，可优先参考让球胜盘口。");
+            String breakTarget = "AWAY".equalsIgnoreCase(request.getHandicapSide()) ? "【让负】(客让打穿)" : "【让胜】(主让打穿)";
+            sb.append(" 穿盘率达 ").append(breakProb).append("%，让球方打穿能力显著，可优先参考").append(breakTarget).append("盘口。");
         } else {
             sb.append(" 穿盘率为 ").append(breakProb).append("%，卡盘/冷门下盘风险偏高，让球玩法宜谨慎防平/防下。");
         }
@@ -688,7 +713,238 @@ public class HandicapMatchRecordServiceImpl implements HandicapMatchRecordServic
 
         vo.setSampleMatches(sampleList);
 
+        // ==================== 0~7+球全景打出概率与ROI列表 ====================
+        BigDecimal inputZeroOdds = request.getZeroGoalsOdds();
+        if (inputZeroOdds == null && request.getGoalsOdds() != null && request.getGoalsOdds().containsKey("0")) {
+            inputZeroOdds = request.getGoalsOdds().get("0");
+        }
+        vo.setInputZeroGoalsOdds(inputZeroOdds);
+
+        List<HandicapMatchSimulationVO.GoalProbItemVO> goalsProbList = new ArrayList<>();
+        String[] goalKeys = {"0", "1", "2", "3", "4", "5", "6", "7+"};
+        for (String gk : goalKeys) {
+            int hit = 0;
+            boolean isSeven = "7+".equals(gk);
+            int gNum = isSeven ? 7 : Integer.parseInt(gk);
+            for (HandicapMatchRecord r : matchedRecords) {
+                if (r.getTotalGoals() == null) continue;
+                if (isSeven) {
+                    if (r.getTotalGoals() >= 7) hit++;
+                } else {
+                    if (r.getTotalGoals() == gNum) hit++;
+                }
+            }
+            BigDecimal prob = new BigDecimal(hit).multiply(new BigDecimal(100)).divide(n, 2, RoundingMode.HALF_UP);
+            BigDecimal p = new BigDecimal(hit).divide(n, 4, RoundingMode.HALF_UP);
+            BigDecimal odds = (request.getGoalsOdds() != null) ? request.getGoalsOdds().get(gk) : null;
+            if (odds == null && "0".equals(gk) && inputZeroOdds != null) {
+                odds = inputZeroOdds;
+            }
+            BigDecimal roi = BigDecimal.ZERO;
+            boolean isValue = false;
+            if (odds != null && odds.compareTo(BigDecimal.ZERO) > 0) {
+                roi = p.multiply(odds).subtract(BigDecimal.ONE).multiply(new BigDecimal(100)).setScale(2, RoundingMode.HALF_UP);
+                isValue = roi.compareTo(BigDecimal.ZERO) > 0;
+            }
+            goalsProbList.add(new HandicapMatchSimulationVO.GoalProbItemVO(
+                    gk, isSeven ? "7+球" : gk + "球", hit, sampleCount, prob, odds, roi, isValue
+            ));
+        }
+        vo.setGoalsProbList(goalsProbList);
+
+        // ==================== 双维度关联分析 (让球方赔率 × 0球赔率) ====================
+        HandicapMatchSimulationVO.TwoDimensionAnalysisVO twoDim = new HandicapMatchSimulationVO.TwoDimensionAnalysisVO();
+        twoDim.setInputHandicapOdds(targetOdds);
+        twoDim.setInputZeroGoalsOdds(inputZeroOdds);
+
+        BigDecimal zeroTol = request.getZeroGoalsTolerance() != null ? request.getZeroGoalsTolerance() : new BigDecimal("1.00");
+        BigDecimal zeroMin = inputZeroOdds != null ? inputZeroOdds.subtract(zeroTol).setScale(2, RoundingMode.HALF_UP) : null;
+        BigDecimal zeroMax = inputZeroOdds != null ? inputZeroOdds.add(zeroTol).setScale(2, RoundingMode.HALF_UP) : null;
+
+        // 双维度交集样本 (如果提供了 inputZeroOdds)
+        List<HandicapMatchRecord> dualMatched = new ArrayList<>();
+        if (inputZeroOdds != null) {
+            twoDim.setDualOddsRangeDesc(String.format("让球胜赔 [%.2f ~ %.2f] 且 0球赔 [%.2f ~ %.2f]", minOdds, maxOdds, zeroMin, zeroMax));
+            for (HandicapMatchRecord r : matchedRecords) {
+                if (r.getZeroGoalsOdds() != null) {
+                    if (r.getZeroGoalsOdds().compareTo(zeroMin) >= 0 && r.getZeroGoalsOdds().compareTo(zeroMax) <= 0) {
+                        dualMatched.add(r);
+                    }
+                }
+            }
+            // 如果在当前匹配中没有匹配到0球赔率，在全库放宽检索
+            if (dualMatched.isEmpty()) {
+                List<HandicapMatchRecord> allMatches = repository.findAll();
+                for (HandicapMatchRecord r : allMatches) {
+                    BigDecimal ho = r.getHandicapOdds() != null ? r.getHandicapOdds() : r.getHomeWinOdds();
+                    if (ho != null && r.getZeroGoalsOdds() != null) {
+                        if (ho.compareTo(minOdds) >= 0 && ho.compareTo(maxOdds) <= 0
+                                && r.getZeroGoalsOdds().compareTo(zeroMin) >= 0 && r.getZeroGoalsOdds().compareTo(zeroMax) <= 0) {
+                            dualMatched.add(r);
+                        }
+                    }
+                }
+            }
+        } else {
+            twoDim.setDualOddsRangeDesc(String.format("让球胜赔 [%.2f ~ %.2f] (未指定0球赔率，采用全量样本关联)", minOdds, maxOdds));
+            dualMatched = matchedRecords.stream().filter(r -> r.getZeroGoalsOdds() != null).collect(Collectors.toList());
+            if (dualMatched.isEmpty()) {
+                dualMatched = matchedRecords;
+            }
+        }
+
+        twoDim.setDualSampleCount(dualMatched.size());
+
+        Map<String, BigDecimal> dualGoalsProb = new LinkedHashMap<>();
+        int dualTotalGoalsSum = 0;
+        int dualGoalsCounted = 0;
+        Map<Integer, Integer> dGoalsMap = new HashMap<>();
+
+        for (HandicapMatchRecord r : dualMatched) {
+            if (r.getTotalGoals() != null) {
+                int g = r.getTotalGoals();
+                dualTotalGoalsSum += g;
+                dualGoalsCounted++;
+                dGoalsMap.put(g, dGoalsMap.getOrDefault(g, 0) + 1);
+            }
+        }
+
+        if (dualGoalsCounted > 0) {
+            BigDecimal dualN = new BigDecimal(dualGoalsCounted);
+            for (String gk : goalKeys) {
+                int hit = 0;
+                boolean isSeven = "7+".equals(gk);
+                int gNum = isSeven ? 7 : Integer.parseInt(gk);
+                for (Map.Entry<Integer, Integer> entry : dGoalsMap.entrySet()) {
+                    if (isSeven) {
+                        if (entry.getKey() >= 7) hit += entry.getValue();
+                    } else {
+                        if (entry.getKey() == gNum) hit += entry.getValue();
+                    }
+                }
+                BigDecimal prob = new BigDecimal(hit).multiply(new BigDecimal(100)).divide(dualN, 1, RoundingMode.HALF_UP);
+                dualGoalsProb.put(isSeven ? "7+球" : gk + "球", prob);
+            }
+            BigDecimal avgGoals = new BigDecimal(dualTotalGoalsSum).divide(dualN, 2, RoundingMode.HALF_UP);
+            twoDim.setDualAvgGoals(avgGoals);
+
+            int maxCnt = -1;
+            int topG = 2;
+            for (Map.Entry<Integer, Integer> e : dGoalsMap.entrySet()) {
+                if (e.getValue() > maxCnt) {
+                    maxCnt = e.getValue();
+                    topG = e.getKey();
+                }
+            }
+            BigDecimal topProb = new BigDecimal(maxCnt).multiply(new BigDecimal(100)).divide(dualN, 1, RoundingMode.HALF_UP);
+            twoDim.setDualTopGoals(topG + "球 (" + topProb + "%)");
+        } else {
+            twoDim.setDualAvgGoals(BigDecimal.ZERO);
+            twoDim.setDualTopGoals("-");
+        }
+        twoDim.setDualGoalsProbMap(dualGoalsProb);
+
+        // 生成深度关联洞察建议 correlationInsight
+        StringBuilder insight = new StringBuilder();
+        insight.append("【让球赔率 × 0球赔率双维度量化透视】：");
+        if (inputZeroOdds != null) {
+            insight.append("当前比赛让球方胜赔为 ").append(targetOdds).append("，0球赔率为 ").append(inputZeroOdds).append("。");
+            if (inputZeroOdds.compareTo(new BigDecimal("9.00")) <= 0) {
+                insight.append("机构对0球赔率开在9.00以下，属于显著防小球与小比分格局；");
+            } else if (inputZeroOdds.compareTo(new BigDecimal("12.00")) >= 0) {
+                insight.append("0球赔率高达").append(inputZeroOdds).append("，极力防范大球开出，0-0闷平打出难度极大；");
+            } else {
+                insight.append("0球赔率处于中水区间(").append(inputZeroOdds).append(")，整体进球预期偏稳态；");
+            }
+
+            if (targetOdds.compareTo(new BigDecimal("1.60")) <= 0) {
+                insight.append("结合让球方低赔(").append(targetOdds).append(")强让格局，");
+                if (twoDim.getDualAvgGoals() != null && twoDim.getDualAvgGoals().compareTo(new BigDecimal("2.5")) >= 0) {
+                    insight.append("双维度交集显示主队具备强大穿盘动能，2~3球及以上占比高，平均总进球约 ").append(twoDim.getDualAvgGoals()).append(" 球。");
+                } else {
+                    insight.append("交集数据显示强让下更倾向于1:0、2:0式控制型赢球，总进球以 ").append(twoDim.getDualTopGoals()).append(" 居多。");
+                }
+            } else {
+                insight.append("结合让球方").append(targetOdds).append("均势/微弱优势盘口，双维度下平均总进球为 ").append(twoDim.getDualAvgGoals()).append(" 球，高发进球数为 ").append(twoDim.getDualTopGoals()).append("。");
+            }
+        } else {
+            insight.append("当前未显式输入0球赔率，采用让球胜赔 [").append(minOdds).append("~").append(maxOdds).append("] 区间样本关联。建议输入0球赔率（如9.50）激活精准双维度交集穿透！");
+        }
+        twoDim.setCorrelationInsight(insight.toString());
+
+        // 计算全库赔率双维度参考矩阵 correlationMatrix
+        List<HandicapMatchSimulationVO.MatrixCellVO> matrix = calculateCorrelationMatrix();
+        twoDim.setCorrelationMatrix(matrix);
+
+        vo.setTwoDimensionAnalysis(twoDim);
+
         return vo;
+    }
+
+    private List<HandicapMatchSimulationVO.MatrixCellVO> calculateCorrelationMatrix() {
+        List<HandicapMatchRecord> all = repository.findAll();
+        List<HandicapMatchSimulationVO.MatrixCellVO> matrix = new ArrayList<>();
+        if (all.isEmpty()) return matrix;
+
+        String[] hRanges = {"1.20~1.60(强让深盘)", "1.61~2.05(中度让球)", "2.06+(平浅盘口)"};
+        String[] zRanges = {"≤9.00(防守小球)", "9.01~11.50(中水常态)", ">11.50(大球偏向)"};
+
+        for (String hr : hRanges) {
+            for (String zr : zRanges) {
+                int count = 0;
+                int goalSum = 0;
+                Map<Integer, Integer> gCount = new HashMap<>();
+
+                for (HandicapMatchRecord r : all) {
+                    BigDecimal ho = r.getHandicapOdds();
+                    if (ho == null) ho = r.getHomeWinOdds();
+                    if (ho == null) continue;
+
+                    boolean hMatch;
+                    if (hr.startsWith("1.20")) {
+                        hMatch = ho.compareTo(new BigDecimal("1.60")) <= 0;
+                    } else if (hr.startsWith("1.61")) {
+                        hMatch = ho.compareTo(new BigDecimal("1.60")) > 0 && ho.compareTo(new BigDecimal("2.05")) <= 0;
+                    } else {
+                        hMatch = ho.compareTo(new BigDecimal("2.05")) > 0;
+                    }
+                    if (!hMatch) continue;
+
+                    BigDecimal zo = r.getZeroGoalsOdds();
+                    boolean zMatch;
+                    if (zr.startsWith("≤9.00")) {
+                        zMatch = (zo != null && zo.compareTo(new BigDecimal("9.00")) <= 0);
+                    } else if (zr.startsWith("9.01")) {
+                        zMatch = (zo == null || (zo.compareTo(new BigDecimal("9.00")) > 0 && zo.compareTo(new BigDecimal("11.50")) <= 0));
+                    } else {
+                        zMatch = (zo != null && zo.compareTo(new BigDecimal("11.50")) > 0);
+                    }
+                    if (!zMatch) continue;
+
+                    count++;
+                    if (r.getTotalGoals() != null) {
+                        goalSum += r.getTotalGoals();
+                        gCount.put(r.getTotalGoals(), gCount.getOrDefault(r.getTotalGoals(), 0) + 1);
+                    }
+                }
+
+                if (count > 0) {
+                    BigDecimal avgG = new BigDecimal(goalSum).divide(new BigDecimal(count), 2, RoundingMode.HALF_UP);
+                    int topG = 2;
+                    int maxC = -1;
+                    for (Map.Entry<Integer, Integer> e : gCount.entrySet()) {
+                        if (e.getValue() > maxC) {
+                            maxC = e.getValue();
+                            topG = e.getKey();
+                        }
+                    }
+                    matrix.add(new HandicapMatchSimulationVO.MatrixCellVO(
+                            hr, zr, count, avgG, topG + "球"
+                    ));
+                }
+            }
+        }
+        return matrix;
     }
 }
 

@@ -46,6 +46,12 @@ public class HandicapMatchSimulateRequest {
     @Schema(description = "样本赔率容差步长 (如 0.05, 0.10, 0.15, 0.20)", example = "0.10")
     private BigDecimal tolerance = new BigDecimal("0.10");
 
+    @Schema(description = "0球打出赔率 (若输入，将结合让球方赔率进行双维度关联测算)", example = "9.50")
+    private BigDecimal zeroGoalsOdds;
+
+    @Schema(description = "0球赔率容差步长 (如 1.00, 1.50)", example = "1.00")
+    private BigDecimal zeroGoalsTolerance = new BigDecimal("1.00");
+
     @Schema(description = "进球数对应赔率字典 (如 {'0': 9.5, '1': 4.2, '2': 3.4, '3': 3.8, ...})")
     private Map<String, BigDecimal> goalsOdds;
 
@@ -166,6 +172,22 @@ public class HandicapMatchSimulateRequest {
 
     public void setHandicapAwayWinOdds(BigDecimal handicapAwayWinOdds) {
         this.handicapAwayWinOdds = handicapAwayWinOdds;
+    }
+
+    public BigDecimal getZeroGoalsOdds() {
+        return zeroGoalsOdds;
+    }
+
+    public void setZeroGoalsOdds(BigDecimal zeroGoalsOdds) {
+        this.zeroGoalsOdds = zeroGoalsOdds;
+    }
+
+    public BigDecimal getZeroGoalsTolerance() {
+        return zeroGoalsTolerance;
+    }
+
+    public void setZeroGoalsTolerance(BigDecimal zeroGoalsTolerance) {
+        this.zeroGoalsTolerance = zeroGoalsTolerance;
     }
 }
 

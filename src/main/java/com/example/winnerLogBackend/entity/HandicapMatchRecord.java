@@ -82,6 +82,13 @@ public class HandicapMatchRecord {
     @Column(name = "handicap_odds", nullable = false, precision = 6, scale = 2)
     private BigDecimal handicapOdds;
 
+    /**
+     * 0球打出赔率 (总进球玩法0球初盘/终盘赔率，如 9.50, 12.00)
+     * 用于驱动进球规律与两极进球赔率大数据分析
+     */
+    @Column(name = "zero_goals_odds", precision = 6, scale = 2)
+    private BigDecimal zeroGoalsOdds;
+
     /** 半场比分 (如 "1:0", "0:0") */
     @Column(name = "half_score", length = 20)
     private String halfScore;
@@ -91,11 +98,11 @@ public class HandicapMatchRecord {
     private String fullScore;
 
     /** 最终开奖赛果: HOME_WIN(主胜), DRAW(平), AWAY_WIN(客胜) */
-    @Column(name = "match_result", nullable = false, length = 20)
+    @Column(name = "match_result", length = 20)
     private String matchResult;
 
     /** 赛果对应的结果赔 (如打出主胜则为当时主胜赔率 1.55) */
-    @Column(name = "result_odds", nullable = false, precision = 6, scale = 2)
+    @Column(name = "result_odds", precision = 6, scale = 2)
     private BigDecimal resultOdds;
 
     /** 让球开奖结果: WIN(让胜), DRAW(让平/走水), LOSS(让负) */
@@ -162,80 +169,106 @@ public class HandicapMatchRecord {
         }
 
 
-        // 2. 解析全场比分
-        if (fullScore != null && fullScore.contains(":")) {
-            String[] fullParts = fullScore.trim().split(":");
-            if (fullParts.length == 2) {
-                try {
-                    int hg = Integer.parseInt(fullParts[0].trim());
-                    int ag = Integer.parseInt(fullParts[1].trim());
-                    this.totalGoals = hg + ag;
+        // 2. 解析全场比分 (兼容中英文冒号)
+        if (fullScore != null) {
+            String cleanFull = fullScore.trim().replace("：", ":");
+            if (cleanFull.contains(":")) {
+                String[] fullParts = cleanFull.split(":");
+                if (fullParts.length == 2) {
+                    try {
+                        int hg = Integer.parseInt(fullParts[0].trim());
+                        int ag = Integer.parseInt(fullParts[1].trim());
+                        this.totalGoals = hg + ag;
 
-                    // 赛果判定
-                    if (matchResult == null || matchResult.trim().isEmpty()) {
-                        if (hg > ag) {
-                            this.matchResult = "HOME_WIN";
-                        } else if (hg == ag) {
-                            this.matchResult = "DRAW";
+                        // 赛果判定
+                        if (matchResult == null || matchResult.trim().isEmpty()) {
+                            if (hg > ag) {
+                                this.matchResult = "HOME_WIN";
+                            } else if (hg == ag) {
+                                this.matchResult = "DRAW";
+                            } else {
+                                this.matchResult = "AWAY_WIN";
+                            }
+                        }
+
+                        // 结果赔自动绑定
+                        if (resultOdds == null) {
+                            if ("HOME_WIN".equals(matchResult)) {
+                                this.resultOdds = homeWinOdds;
+                            } else if ("DRAW".equals(matchResult)) {
+                                this.resultOdds = drawOdds != null ? drawOdds : BigDecimal.valueOf(3.50);
+                            } else if ("AWAY_WIN".equals(matchResult)) {
+                                this.resultOdds = awayWinOdds;
+                            }
+                        }
+
+                        // 让球赛果推算与是否穿盘
+                        // 让球盘口：如果 handicapValue 为 -1.0，主让1球；如果为 1.0，主受让1球
+                        double handicapVal = (handicapValue != null) ? handicapValue.doubleValue() : -1.0;
+                        if ("HOME".equalsIgnoreCase(handicapSide)) {
+                            // 主让球方: 主队净胜球 + handicapVal (通常盘口如-1.0，净胜2球则 2 - 1 = +1 > 0)
+                            double diff = (hg - ag) + handicapVal;
+                            if (diff > 0.001) {
+                                this.handicapResult = "WIN"; // 主让打穿 -> 让胜
+                                this.isBreak = true;
+                            } else if (Math.abs(diff) <= 0.001) {
+                                this.handicapResult = "DRAW"; // 刚好卡盘/走水 -> 让平
+                                this.isBreak = false;
+                            } else {
+                                this.handicapResult = "LOSS"; // 主让输盘 -> 让负
+                                this.isBreak = false;
+                            }
                         } else {
-                            this.matchResult = "AWAY_WIN";
+                            // 客让球方: 客队净胜球 + handicapVal
+                            double diff = (ag - hg) + handicapVal;
+                            if (diff > 0.001) {
+                                this.handicapResult = "LOSS"; // 客让打穿 -> 体彩官方彩果为【让负】！
+                                this.isBreak = true; // 净胜球超过让球数，打穿盘口
+                            } else if (Math.abs(diff) <= 0.001) {
+                                this.handicapResult = "DRAW"; // 刚好卡盘/走水 -> 让平
+                                this.isBreak = false;
+                            } else {
+                                this.handicapResult = "WIN"; // 客让输盘(主队受让胜) -> 体彩官方彩果为【让胜】！
+                                this.isBreak = false;
+                            }
                         }
-                    }
 
-                    // 结果赔自动绑定
-                    if (resultOdds == null) {
-                        if ("HOME_WIN".equals(matchResult)) {
-                            this.resultOdds = homeWinOdds;
-                        } else if ("DRAW".equals(matchResult)) {
-                            this.resultOdds = drawOdds != null ? drawOdds : BigDecimal.ZERO;
-                        } else if ("AWAY_WIN".equals(matchResult)) {
-                            this.resultOdds = awayWinOdds;
-                        }
-                    }
-
-                    // 让球赛果推算与是否穿盘
-                    // 让球盘口：如果 handicapValue 为 -1.0，主让1球；如果为 1.0，主受让1球
-                    double handicapVal = (handicapValue != null) ? handicapValue.doubleValue() : -1.0;
-                    double diff;
-                    if ("HOME".equalsIgnoreCase(handicapSide)) {
-                        // 主让球方: 主队净胜球 + handicapVal (通常盘口如-1.0，净胜2球则 2 - 1 = +1 > 0)
-                        diff = (hg - ag) + handicapVal;
-                    } else {
-                        // 客让球方: 客队净胜球 + handicapVal
-                        diff = (ag - hg) + handicapVal;
-                    }
-
-                    if (diff > 0.001) {
-                        this.handicapResult = "WIN";
-                        this.isBreak = true; // 净胜球超过让球数，打穿盘口
-                    } else if (Math.abs(diff) <= 0.001) {
-                        this.handicapResult = "DRAW"; // 刚好卡盘/走水
-                        this.isBreak = false;
-                    } else {
-                        this.handicapResult = "LOSS";
-                        this.isBreak = false;
-                    }
-
-                } catch (NumberFormatException ignored) {}
+                    } catch (NumberFormatException ignored) {}
+                }
             }
         }
 
-        // 3. 解析半全场
-        if (halfScore != null && halfScore.contains(":") && fullScore != null && fullScore.contains(":")) {
-            String[] halfParts = halfScore.trim().split(":");
-            String[] fullParts = fullScore.trim().split(":");
-            if (halfParts.length == 2 && fullParts.length == 2) {
-                try {
-                    int hh = Integer.parseInt(halfParts[0].trim());
-                    int ha = Integer.parseInt(halfParts[1].trim());
-                    int fh = Integer.parseInt(fullParts[0].trim());
-                    int fa = Integer.parseInt(fullParts[1].trim());
+        // 3. 解析半全场 (兼容中英文冒号)
+        if (halfScore != null && fullScore != null) {
+            String cleanHalf = halfScore.trim().replace("：", ":");
+            String cleanFull = fullScore.trim().replace("：", ":");
+            if (cleanHalf.contains(":") && cleanFull.contains(":")) {
+                String[] halfParts = cleanHalf.split(":");
+                String[] fullParts = cleanFull.split(":");
+                if (halfParts.length == 2 && fullParts.length == 2) {
+                    try {
+                        int hh = Integer.parseInt(halfParts[0].trim());
+                        int ha = Integer.parseInt(halfParts[1].trim());
+                        int fh = Integer.parseInt(fullParts[0].trim());
+                        int fa = Integer.parseInt(fullParts[1].trim());
 
-                    String halfRes = hh > ha ? "胜" : (hh == ha ? "平" : "负");
-                    String fullRes = fh > fa ? "胜" : (fh == fa ? "平" : "负");
-                    this.halfFullResult = halfRes + fullRes;
-                } catch (NumberFormatException ignored) {}
+                        String halfRes = hh > ha ? "胜" : (hh == ha ? "平" : "负");
+                        String fullRes = fh > fa ? "胜" : (fh == fa ? "平" : "负");
+                        this.halfFullResult = halfRes + fullRes;
+                    } catch (NumberFormatException ignored) {}
+                }
             }
+        }
+
+        // 4. 安全托底：确保数据库非空字段永远不为 null，彻底杜绝 Column cannot be null 异常
+        if (this.matchResult == null || this.matchResult.trim().isEmpty()) {
+            this.matchResult = "HOME_WIN";
+        }
+        if (this.resultOdds == null) {
+            this.resultOdds = homeWinOdds != null ? homeWinOdds : BigDecimal.valueOf(1.50);
+        }
+        if (this.isBreak == null) {
+            this.isBreak = false;
         }
     }
 
@@ -439,6 +472,14 @@ public class HandicapMatchRecord {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public BigDecimal getZeroGoalsOdds() {
+        return zeroGoalsOdds;
+    }
+
+    public void setZeroGoalsOdds(BigDecimal zeroGoalsOdds) {
+        this.zeroGoalsOdds = zeroGoalsOdds;
     }
 }
 

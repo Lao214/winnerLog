@@ -57,8 +57,8 @@ public class ExtremeGoalsOddsRecord {
     @Column(name = "zero_goals_odds", nullable = false, precision = 6, scale = 2)
     private BigDecimal zeroGoalsOdds;
 
-    /** 7球+打出赔率 (总进球玩法7+初盘/终盘赔率，如 26.00, 35.00) */
-    @Column(name = "seven_goals_odds", nullable = false, precision = 6, scale = 2)
+    /** 7球+打出赔率 (总进球玩法7+初盘/终盘赔率，如 26.00, 35.00，可选) */
+    @Column(name = "seven_goals_odds", precision = 6, scale = 2)
     private BigDecimal sevenGoalsOdds;
 
     /**

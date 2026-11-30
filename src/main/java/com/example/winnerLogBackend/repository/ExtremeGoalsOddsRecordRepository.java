@@ -16,4 +16,6 @@ public interface ExtremeGoalsOddsRecordRepository extends JpaRepository<ExtremeG
 
     @Query("SELECT DISTINCT r.batchTitle FROM ExtremeGoalsOddsRecord r WHERE r.batchTitle IS NOT NULL ORDER BY r.batchTitle ASC")
     List<String> findDistinctBatchTitles();
+
+    java.util.Optional<ExtremeGoalsOddsRecord> findFirstByMatchDateAndHomeTeamAndAwayTeam(java.time.LocalDate matchDate, String homeTeam, String awayTeam);
 }
