@@ -9,6 +9,7 @@ import com.example.winnerLogBackend.dto.request.HandicapMatchSimulateRequest;
 import com.example.winnerLogBackend.dto.response.HandicapMatchSimulationVO;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -229,30 +230,68 @@ public class HandicapMatchRecordServiceImpl implements HandicapMatchRecordServic
 
         BigDecimal minOdds = targetOdds.subtract(tolerance).setScale(2, RoundingMode.HALF_UP);
         BigDecimal maxOdds = targetOdds.add(tolerance).setScale(2, RoundingMode.HALF_UP);
+        boolean preciseMatch = Boolean.TRUE.equals(request.getPreciseMatch());
+        Integer sampleLimit = (request.getSampleLimit() != null && request.getSampleLimit() > 0)
+                ? request.getSampleLimit() : null;
+        String leagueName = (request.getLeagueName() != null && !request.getLeagueName().trim().isEmpty()
+                && !"ALL".equalsIgnoreCase(request.getLeagueName().trim()))
+                ? request.getLeagueName().trim() : null;
 
-        // 构造动态查询
-        Specification<HandicapMatchRecord> spec = (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            // 匹配让球方
-            if (!"ALL".equalsIgnoreCase(handicapSide)) {
-                predicates.add(cb.equal(root.get("handicapSide"), handicapSide));
-            }
-            // 匹配赛制 (如果非 ALL)
-            if (!"ALL".equalsIgnoreCase(matchSystem)) {
-                predicates.add(cb.equal(root.get("matchSystem"), matchSystem));
-            }
-            // 匹配联赛 (如果非 ALL)
-            String leagueName = request.getLeagueName();
-            if (leagueName != null && !leagueName.trim().isEmpty() && !"ALL".equalsIgnoreCase(leagueName.trim())) {
-                predicates.add(cb.equal(root.get("leagueName"), leagueName.trim()));
-            }
-            // 匹配赔率区间 [minOdds, maxOdds]
-            predicates.add(cb.between(root.get("handicapOdds"), minOdds, maxOdds));
+        BigDecimal homeMin = preciseMatch && request.getHomeWinOdds() != null
+                ? request.getHomeWinOdds().subtract(tolerance).setScale(2, RoundingMode.HALF_UP) : null;
+        BigDecimal homeMax = preciseMatch && request.getHomeWinOdds() != null
+                ? request.getHomeWinOdds().add(tolerance).setScale(2, RoundingMode.HALF_UP) : null;
+        BigDecimal drawMin = preciseMatch && request.getDrawOdds() != null
+                ? request.getDrawOdds().subtract(tolerance).setScale(2, RoundingMode.HALF_UP) : null;
+        BigDecimal drawMax = preciseMatch && request.getDrawOdds() != null
+                ? request.getDrawOdds().add(tolerance).setScale(2, RoundingMode.HALF_UP) : null;
+        BigDecimal awayMin = preciseMatch && request.getAwayWinOdds() != null
+                ? request.getAwayWinOdds().subtract(tolerance).setScale(2, RoundingMode.HALF_UP) : null;
+        BigDecimal awayMax = preciseMatch && request.getAwayWinOdds() != null
+                ? request.getAwayWinOdds().add(tolerance).setScale(2, RoundingMode.HALF_UP) : null;
 
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
+        Sort recentSort = Sort.by(Sort.Direction.DESC, "matchDate").and(Sort.by(Sort.Direction.DESC, "id"));
+        List<HandicapMatchRecord> recentPool = null;
+        List<HandicapMatchRecord> matchedRecords;
 
-        List<HandicapMatchRecord> matchedRecords = repository.findAll(spec, Sort.by(Sort.Direction.DESC, "matchDate").and(Sort.by(Sort.Direction.DESC, "id")));
+        if (sampleLimit != null) {
+            // 按距离现在的时间由近到远截取最近 N 场作为候选池，排除太久远的样本
+            recentPool = repository.findAll(PageRequest.of(0, sampleLimit, recentSort)).getContent();
+            matchedRecords = recentPool.stream()
+                    .filter(r -> matchesSimulationCriteria(
+                            r, handicapSide, matchSystem, leagueName,
+                            minOdds, maxOdds, preciseMatch,
+                            homeMin, homeMax, drawMin, drawMax, awayMin, awayMax))
+                    .collect(Collectors.toList());
+        } else {
+            Specification<HandicapMatchRecord> spec = (root, query, cb) -> {
+                List<Predicate> predicates = new ArrayList<>();
+                if (!"ALL".equalsIgnoreCase(handicapSide)) {
+                    predicates.add(cb.equal(root.get("handicapSide"), handicapSide));
+                }
+                if (!"ALL".equalsIgnoreCase(matchSystem)) {
+                    predicates.add(cb.equal(root.get("matchSystem"), matchSystem));
+                }
+                if (leagueName != null) {
+                    predicates.add(cb.equal(root.get("leagueName"), leagueName));
+                }
+                predicates.add(cb.between(root.get("handicapOdds"), minOdds, maxOdds));
+
+                if (preciseMatch) {
+                    if (homeMin != null && homeMax != null) {
+                        predicates.add(cb.between(root.get("homeWinOdds"), homeMin, homeMax));
+                    }
+                    if (drawMin != null && drawMax != null) {
+                        predicates.add(cb.between(root.get("drawOdds"), drawMin, drawMax));
+                    }
+                    if (awayMin != null && awayMax != null) {
+                        predicates.add(cb.between(root.get("awayWinOdds"), awayMin, awayMax));
+                    }
+                }
+                return cb.and(predicates.toArray(new Predicate[0]));
+            };
+            matchedRecords = repository.findAll(spec, recentSort);
+        }
 
         HandicapMatchSimulationVO vo = new HandicapMatchSimulationVO();
         vo.setMatchSystem(matchSystem);
@@ -261,6 +300,8 @@ public class HandicapMatchRecordServiceImpl implements HandicapMatchRecordServic
         vo.setHandicapSideDesc("HOME".equals(handicapSide) ? "主让" : "客让");
         vo.setTargetOdds(targetOdds);
         vo.setTolerance(tolerance);
+        vo.setSampleLimit(sampleLimit);
+        vo.setPreciseMatch(preciseMatch);
         vo.setMinOdds(minOdds);
         vo.setMaxOdds(maxOdds);
         vo.setInputHomeWinOdds(request.getHomeWinOdds());
@@ -269,7 +310,13 @@ public class HandicapMatchRecordServiceImpl implements HandicapMatchRecordServic
         vo.setInputHandicapHomeWinOdds(request.getHandicapHomeWinOdds());
         vo.setInputHandicapDrawOdds(request.getHandicapDrawOdds());
         vo.setInputHandicapAwayWinOdds(request.getHandicapAwayWinOdds());
-        vo.setOddsRangeDesc(String.format("%.2f ~ %.2f (基准让球胜赔 %.2f ± %.2f)", minOdds, maxOdds, targetOdds, tolerance));
+        String baseRangeDesc = preciseMatch
+                ? formatPreciseRangeDesc(homeMin, homeMax, drawMin, drawMax, awayMin, awayMax, tolerance)
+                : String.format("%.2f ~ %.2f (基准让球胜赔 %.2f ± %.2f)", minOdds, maxOdds, targetOdds, tolerance);
+        if (sampleLimit != null) {
+            baseRangeDesc += " · 近" + sampleLimit + "场样本";
+        }
+        vo.setOddsRangeDesc(baseRangeDesc);
 
         int sampleCount = matchedRecords.size();
         vo.setSampleCount(sampleCount);
@@ -298,7 +345,11 @@ public class HandicapMatchRecordServiceImpl implements HandicapMatchRecordServic
             vo.setBestChoice("NONE");
             vo.setBestChoiceName("暂无样本");
             vo.setMaxRoi(BigDecimal.ZERO);
-            vo.setAdvice("库内当前在赔率 " + minOdds + " ~ " + maxOdds + " (" + vo.getMatchSystemDesc() + "·" + vo.getHandicapSideDesc() + ") 下暂无样本。建议调大容差步幅（如设为0.15或0.20），或录入历史比赛数据。");
+            String scopeHint = sampleLimit != null ? "（近" + sampleLimit + "场样本池）" : "";
+            String adviceMsg = preciseMatch
+                    ? "在" + baseRangeDesc + " (" + vo.getMatchSystemDesc() + "·" + vo.getHandicapSideDesc() + ")" + scopeHint + "下暂无三赔同时匹配的样本。建议调大容差步幅（如设为0.10或0.15）、扩大样本数量限制或关闭「更精样本查找」。"
+                    : "库内当前在赔率 " + minOdds + " ~ " + maxOdds + " (" + vo.getMatchSystemDesc() + "·" + vo.getHandicapSideDesc() + ")" + scopeHint + "下暂无样本。建议调大容差步幅（如设为0.10或0.15）、扩大样本范围或录入历史比赛数据。";
+            vo.setAdvice(adviceMsg);
             vo.setRiskLevel("HIGH");
             vo.setGoalsDistribution(Collections.emptyMap());
             vo.setGoalsProbList(Collections.emptyList());
@@ -705,6 +756,9 @@ public class HandicapMatchRecordServiceImpl implements HandicapMatchRecordServic
             item.setMatchResultName("HOME_WIN".equals(r.getMatchResult()) ? "主胜" : ("DRAW".equals(r.getMatchResult()) ? "平局" : "客胜"));
             item.setResultOdds(r.getResultOdds());
             item.setHandicapOdds(r.getHandicapOdds());
+            item.setHomeWinOdds(r.getHomeWinOdds());
+            item.setDrawOdds(r.getDrawOdds());
+            item.setAwayWinOdds(r.getAwayWinOdds());
             item.setIsBreak(r.getIsBreak());
             item.setHalfFullResult(r.getHalfFullResult());
             item.setTotalGoals(r.getTotalGoals());
@@ -772,10 +826,10 @@ public class HandicapMatchRecordServiceImpl implements HandicapMatchRecordServic
                     }
                 }
             }
-            // 如果在当前匹配中没有匹配到0球赔率，在全库放宽检索
+            // 如果在当前匹配中没有匹配到0球赔率，在候选池放宽检索（尊重样本数量限制）
             if (dualMatched.isEmpty()) {
-                List<HandicapMatchRecord> allMatches = repository.findAll();
-                for (HandicapMatchRecord r : allMatches) {
+                List<HandicapMatchRecord> fallbackPool = recentPool != null ? recentPool : repository.findAll(recentSort);
+                for (HandicapMatchRecord r : fallbackPool) {
                     BigDecimal ho = r.getHandicapOdds() != null ? r.getHandicapOdds() : r.getHomeWinOdds();
                     if (ho != null && r.getZeroGoalsOdds() != null) {
                         if (ho.compareTo(minOdds) >= 0 && ho.compareTo(maxOdds) <= 0
@@ -879,6 +933,68 @@ public class HandicapMatchRecordServiceImpl implements HandicapMatchRecordServic
         vo.setTwoDimensionAnalysis(twoDim);
 
         return vo;
+    }
+
+    private boolean matchesSimulationCriteria(
+            HandicapMatchRecord r,
+            String handicapSide,
+            String matchSystem,
+            String leagueName,
+            BigDecimal minOdds,
+            BigDecimal maxOdds,
+            boolean preciseMatch,
+            BigDecimal homeMin,
+            BigDecimal homeMax,
+            BigDecimal drawMin,
+            BigDecimal drawMax,
+            BigDecimal awayMin,
+            BigDecimal awayMax) {
+        if (!"ALL".equalsIgnoreCase(handicapSide) && !handicapSide.equalsIgnoreCase(r.getHandicapSide())) {
+            return false;
+        }
+        if (!"ALL".equalsIgnoreCase(matchSystem) && !matchSystem.equalsIgnoreCase(r.getMatchSystem())) {
+            return false;
+        }
+        if (leagueName != null && (r.getLeagueName() == null || !leagueName.equals(r.getLeagueName().trim()))) {
+            return false;
+        }
+        if (!isInOddsRange(r.getHandicapOdds(), minOdds, maxOdds)) {
+            return false;
+        }
+        if (preciseMatch) {
+            if (homeMin != null && homeMax != null && !isInOddsRange(r.getHomeWinOdds(), homeMin, homeMax)) {
+                return false;
+            }
+            if (drawMin != null && drawMax != null && !isInOddsRange(r.getDrawOdds(), drawMin, drawMax)) {
+                return false;
+            }
+            if (awayMin != null && awayMax != null && !isInOddsRange(r.getAwayWinOdds(), awayMin, awayMax)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isInOddsRange(BigDecimal value, BigDecimal min, BigDecimal max) {
+        return value != null && value.compareTo(min) >= 0 && value.compareTo(max) <= 0;
+    }
+
+    private String formatPreciseRangeDesc(
+            BigDecimal homeMin, BigDecimal homeMax,
+            BigDecimal drawMin, BigDecimal drawMax,
+            BigDecimal awayMin, BigDecimal awayMax,
+            BigDecimal tolerance) {
+        List<String> parts = new ArrayList<>();
+        if (homeMin != null && homeMax != null) {
+            parts.add(String.format("主[%.2f~%.2f]", homeMin, homeMax));
+        }
+        if (drawMin != null && drawMax != null) {
+            parts.add(String.format("平[%.2f~%.2f]", drawMin, drawMax));
+        }
+        if (awayMin != null && awayMax != null) {
+            parts.add(String.format("客[%.2f~%.2f]", awayMin, awayMax));
+        }
+        return String.format("三赔精查 %s (±%.2f)", String.join(" ", parts), tolerance);
     }
 
     private List<HandicapMatchSimulationVO.MatrixCellVO> calculateCorrelationMatrix() {

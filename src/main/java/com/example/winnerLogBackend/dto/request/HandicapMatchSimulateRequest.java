@@ -43,8 +43,14 @@ public class HandicapMatchSimulateRequest {
     private BigDecimal handicapAwayWinOdds;
 
 
-    @Schema(description = "样本赔率容差步长 (如 0.05, 0.10, 0.15, 0.20)", example = "0.10")
+    @Schema(description = "样本赔率容差步长 (如 0.02, 0.05, 0.10, 0.15)", example = "0.10")
     private BigDecimal tolerance = new BigDecimal("0.10");
+
+    @Schema(description = "样本数量限制 (按时间从近到远截取库内最近N场，如 100, 200；为null或<=0表示全部)", example = "100")
+    private Integer sampleLimit;
+
+    @Schema(description = "更精样本查找 (true: 根据主胜/平局/客胜三项赔率共同匹配; false: 仅根据基准让球胜赔匹配)", example = "false")
+    private Boolean preciseMatch = false;
 
     @Schema(description = "0球打出赔率 (若输入，将结合让球方赔率进行双维度关联测算)", example = "9.50")
     private BigDecimal zeroGoalsOdds;
@@ -188,6 +194,22 @@ public class HandicapMatchSimulateRequest {
 
     public void setZeroGoalsTolerance(BigDecimal zeroGoalsTolerance) {
         this.zeroGoalsTolerance = zeroGoalsTolerance;
+    }
+
+    public Integer getSampleLimit() {
+        return sampleLimit;
+    }
+
+    public void setSampleLimit(Integer sampleLimit) {
+        this.sampleLimit = sampleLimit;
+    }
+
+    public Boolean getPreciseMatch() {
+        return preciseMatch;
+    }
+
+    public void setPreciseMatch(Boolean preciseMatch) {
+        this.preciseMatch = preciseMatch;
     }
 }
 

@@ -1639,13 +1639,13 @@
                 <div>
                   <div class="flex items-center justify-between mb-1.5">
                     <label class="text-[11px] font-semibold text-slate-400">样本步幅容差</label>
-                    <span class="text-[10px] text-cyan-300 font-mono">
-                      赔率匹配: [{{ simOddsRangeText }}]
+                    <span class="text-[10px] text-cyan-300 font-mono truncate max-w-[68%]" :title="simOddsRangeText">
+                      赔率匹配: {{ simOddsRangeText }}
                     </span>
                   </div>
                   <div class="grid grid-cols-4 gap-1.5 text-xs">
                     <button
-                      v-for="t in [0.05, 0.10, 0.15, 0.20]"
+                      v-for="t in [0.02, 0.05, 0.10, 0.15]"
                       :key="t"
                       @click="simulateForm.tolerance = t; runSimulation()"
                       class="py-1.5 rounded-xl border font-bold transition text-center"
@@ -1658,6 +1658,65 @@
                       ±{{ t.toFixed(2) }}
                     </button>
                   </div>
+                </div>
+
+                <!-- 样本数量限制 (距离现在时间最近N场) -->
+                <div>
+                  <div class="flex items-center justify-between mb-1.5">
+                    <label class="text-[11px] font-semibold text-slate-400">样本数量限制 (距今最近)</label>
+                    <span class="text-[10px] text-slate-400 font-mono">
+                      {{ simulateForm.sampleLimit ? `仅检索最近 ${simulateForm.sampleLimit} 场` : `全库检索 (${matches.length} 场)` }}
+                    </span>
+                  </div>
+                  <div class="grid grid-cols-3 gap-1.5 text-xs">
+                    <button
+                      v-for="lim in simSampleLimitOptions"
+                      :key="String(lim.value)"
+                      @click="simulateForm.sampleLimit = lim.value; runSimulation()"
+                      class="py-1.5 rounded-xl border font-bold transition text-center"
+                      :class="[
+                        simulateForm.sampleLimit === lim.value
+                          ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50 shadow-sm shadow-cyan-500/15'
+                          : 'bg-slate-900/80 text-slate-400 border-slate-800 hover:text-white'
+                      ]"
+                    >
+                      {{ lim.label }}
+                    </button>
+                  </div>
+                </div>
+
+                <!-- 更精样本查找 (基准让球胜平负三赔同时匹配) -->
+                <div
+                  @click="simulateForm.preciseMatch = !simulateForm.preciseMatch; runSimulation()"
+                  class="p-2.5 rounded-xl border cursor-pointer transition select-none flex items-center justify-between gap-3"
+                  :class="[
+                    simulateForm.preciseMatch
+                      ? 'bg-emerald-950/30 border-emerald-500/50 shadow-sm shadow-emerald-500/15'
+                      : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
+                  ]"
+                >
+                  <div class="space-y-0.5">
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-[11px] font-bold" :class="simulateForm.preciseMatch ? 'text-emerald-300' : 'text-slate-200'">
+                        🎯 更精样本查找
+                      </span>
+                      <span
+                        class="text-[9px] px-1.5 py-0.2 rounded font-bold border"
+                        :class="simulateForm.preciseMatch ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-slate-800 text-slate-400 border-slate-700'"
+                      >
+                        三赔共筛
+                      </span>
+                    </div>
+                    <p class="text-[10px] text-slate-400 leading-snug">
+                      选上后根据主胜、平局、客胜三个赔率共同匹配，寻找套路相似场次
+                    </p>
+                  </div>
+                  <el-switch
+                    v-model="simulateForm.preciseMatch"
+                    size="small"
+                    @click.stop
+                    @change="runSimulation"
+                  />
                 </div>
               </div>
 
@@ -1836,7 +1895,7 @@
           <div class="lg:col-span-7 space-y-3.5">
             <!-- 样本匹配概况 Bar -->
             <div class="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 flex items-center justify-between flex-wrap gap-2 text-xs">
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
                 <span class="text-slate-400">库内历史样本:</span>
                 <span class="text-base font-black font-mono text-cyan-300">
                   {{ simulateResult?.sampleCount ?? 0 }}
@@ -1853,6 +1912,18 @@
                   ]"
                 >
                   {{ (simulateResult?.sampleCount || 0) >= 10 ? '样本充足 (高置信)' : ((simulateResult?.sampleCount || 0) >= 4 ? '样本中等 (供参考)' : '样本偏少 (谨慎)') }}
+                </span>
+                <span
+                  v-if="simulateForm.sampleLimit"
+                  class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30"
+                >
+                  近{{ simulateForm.sampleLimit }}场样本
+                </span>
+                <span
+                  v-if="simulateForm.preciseMatch"
+                  class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                >
+                  🎯 三赔精查
                 </span>
               </div>
 
@@ -2738,7 +2809,7 @@
                       <th class="p-1.5">对阵</th>
                       <th class="p-1.5">比分</th>
                       <th class="p-1.5">赛果</th>
-                      <th class="p-1.5">让球胜赔</th>
+                      <th class="p-1.5">胜/平/客赔 (让球赔)</th>
                       <th class="p-1.5">穿盘</th>
                     </tr>
                   </thead>
@@ -2759,7 +2830,12 @@
                           {{ m.matchResultName || m.matchResult }}
                         </span>
                       </td>
-                      <td class="p-1.5 font-mono text-cyan-300">{{ m.handicapOdds }}</td>
+                      <td class="p-1.5 font-mono text-cyan-300">
+                        <span v-if="m.homeWinOdds != null || m.awayWinOdds != null" class="text-slate-300">
+                          {{ m.homeWinOdds ?? '--' }} / {{ m.drawOdds ?? '--' }} / {{ m.awayWinOdds ?? '--' }}
+                        </span>
+                        <span class="text-cyan-400 ml-1">({{ m.handicapOdds }})</span>
+                      </td>
                       <td class="p-1.5">
                         <span :class="m.isBreak ? 'text-amber-400 font-bold' : 'text-slate-500'">
                           {{ m.isBreak ? '🔥 穿' : '未穿' }}
@@ -2932,6 +3008,8 @@ const simulateForm = ref({
   handicapDrawOdds: null,
   handicapAwayWinOdds: null,
   tolerance: 0.10,
+  sampleLimit: null,
+  preciseMatch: false,
   zeroGoalsOdds: 9.50,
   zeroGoalsTolerance: 1.00,
   goalsOdds: {
@@ -3013,20 +3091,37 @@ const simSystemOptions = [
   { label: '友谊赛', value: 'FRIENDLY' }
 ]
 
+const simSampleLimitOptions = [
+  { label: '近100场样本', value: 100 },
+  { label: '近200场样本', value: 200 },
+  { label: '全部', value: null }
+]
+
 const simPresets = [
   { name: '🔥 主让强强对话', system: 'LEAGUE', side: 'HOME', home: 1.55, draw: 3.80, away: 5.20, tol: 0.10, val: -1.0, zero: 9.50 },
-  { name: '💎 主让深盘虐菜', system: 'LEAGUE', side: 'HOME', home: 1.28, draw: 5.20, away: 9.80, tol: 0.08, val: -1.5, zero: 13.50 },
+  { name: '💎 主让深盘虐菜', system: 'LEAGUE', side: 'HOME', home: 1.28, draw: 5.20, away: 9.80, tol: 0.05, val: -1.5, zero: 13.50 },
   { name: '⚖️ 均势平半胶着', system: 'LEAGUE', side: 'HOME', home: 1.95, draw: 3.40, away: 3.60, tol: 0.10, val: -0.5, zero: 7.80 },
   { name: '✈️ 客让实力碾压', system: 'LEAGUE', side: 'AWAY', home: 5.50, draw: 3.90, away: 1.52, tol: 0.10, val: -1.0, zero: 11.00 },
-  { name: '🏆 杯赛淘汰赛激战', system: 'CUP', side: 'HOME', home: 1.68, draw: 3.60, away: 4.50, tol: 0.12, val: -1.0, zero: 8.50 }
+  { name: '🏆 杯赛淘汰赛激战', system: 'CUP', side: 'HOME', home: 1.68, draw: 3.60, away: 4.50, tol: 0.10, val: -1.0, zero: 8.50 }
 ]
 
 const simOddsRangeText = computed(() => {
+  const tol = Number(simulateForm.value.tolerance || 0.10)
+  if (simulateForm.value.preciseMatch) {
+    const h = Number(simulateForm.value.homeWinOdds || 1.50)
+    const d = simulateForm.value.drawOdds ? Number(simulateForm.value.drawOdds) : null
+    const a = Number(simulateForm.value.awayWinOdds || 1.50)
+    const parts = [`主[${(h - tol).toFixed(2)}~${(h + tol).toFixed(2)}]`]
+    if (d != null && d > 0) {
+      parts.push(`平[${(d - tol).toFixed(2)}~${(d + tol).toFixed(2)}]`)
+    }
+    parts.push(`客[${(a - tol).toFixed(2)}~${(a + tol).toFixed(2)}]`)
+    return parts.join(' ')
+  }
   const base = simulateForm.value.handicapSide === 'HOME'
     ? Number(simulateForm.value.homeWinOdds || 1.50)
     : Number(simulateForm.value.awayWinOdds || 1.50)
-  const tol = Number(simulateForm.value.tolerance || 0.10)
-  return `${(base - tol).toFixed(2)} ~ ${(base + tol).toFixed(2)}`
+  return `[${(base - tol).toFixed(2)} ~ ${(base + tol).toFixed(2)}]`
 })
 
 const form = ref({
@@ -4190,21 +4285,39 @@ const onSimZeroGoalsChange = () => {
   runSimulation()
 }
 
+const isOddsInTol = (val, target, tol) => {
+  const n = Number(val)
+  if (val == null || isNaN(n)) return false
+  return n >= target - tol - 0.0001 && n <= target + tol + 0.0001
+}
+
 const getMatchedSampleRecords = () => {
   const f = simulateForm.value
   const targetOdds = f.handicapSide === 'HOME'
     ? Number(f.homeWinOdds || 1.50)
     : Number(f.awayWinOdds || 1.50)
   const tol = Number(f.tolerance || 0.10)
-  const minOdds = targetOdds - tol
-  const maxOdds = targetOdds + tol
 
-  return (matches.value || []).filter(m => {
+  let pool = [...(matches.value || [])].sort((a, b) => {
+    const da = a.matchDate || ''
+    const db = b.matchDate || ''
+    if (db !== da) return db.localeCompare(da)
+    return (b.id || 0) - (a.id || 0)
+  })
+  if (f.sampleLimit && Number(f.sampleLimit) > 0) {
+    pool = pool.slice(0, Number(f.sampleLimit))
+  }
+
+  return pool.filter(m => {
     if (f.handicapSide && m.handicapSide !== f.handicapSide) return false
     if (f.leagueName && f.leagueName !== 'ALL' && m.leagueName !== f.leagueName) return false
     if (f.matchSystem && f.matchSystem !== 'ALL' && m.matchSystem !== f.matchSystem) return false
-    const o = Number(m.handicapOdds)
-    if (isNaN(o) || o < minOdds - 0.0001 || o > maxOdds + 0.0001) return false
+    if (!isOddsInTol(m.handicapOdds, targetOdds, tol)) return false
+    if (f.preciseMatch) {
+      if (f.homeWinOdds != null && !isOddsInTol(m.homeWinOdds, Number(f.homeWinOdds), tol)) return false
+      if (f.drawOdds != null && Number(f.drawOdds) > 0 && !isOddsInTol(m.drawOdds, Number(f.drawOdds), tol)) return false
+      if (f.awayWinOdds != null && !isOddsInTol(m.awayWinOdds, Number(f.awayWinOdds), tol)) return false
+    }
     return true
   })
 }
@@ -4336,11 +4449,14 @@ const computeLocalSimulation = () => {
 
   const matched = getMatchedSampleRecords()
   const sampleCount = matched.length
+  const rangeDesc = f.preciseMatch
+    ? `三赔精查 ${simOddsRangeText.value} (±${tol.toFixed(2)})${f.sampleLimit ? ` · 近${f.sampleLimit}场样本` : ''}`
+    : `${minOdds.toFixed(2)} ~ ${maxOdds.toFixed(2)} (基准胜赔 ${targetOdds.toFixed(2)} ± ${tol.toFixed(2)})${f.sampleLimit ? ` · 近${f.sampleLimit}场样本` : ''}`
 
   if (sampleCount === 0) {
     simulateResult.value = {
       sampleCount: 0,
-      oddsRangeDesc: `${minOdds.toFixed(2)} ~ ${maxOdds.toFixed(2)} (基准胜赔 ${targetOdds.toFixed(2)} ± ${tol.toFixed(2)})`,
+      oddsRangeDesc: rangeDesc,
       matchSystem: f.matchSystem,
       handicapSide: f.handicapSide,
       homeWinProb: 0,
@@ -4366,7 +4482,9 @@ const computeLocalSimulation = () => {
       bestChoice: 'NONE',
       bestChoiceName: '暂无样本',
       maxRoi: 0,
-      advice: `当前赔率区间 [${minOdds.toFixed(2)} ~ ${maxOdds.toFixed(2)}] 库内暂无样本，建议调大步幅容差或录入历史比赛。`,
+      advice: f.preciseMatch
+        ? `当前${rangeDesc}下暂无三赔同时匹配的样本，建议调大步幅容差（如0.10或0.15）、扩大样本数量限制或关闭「更精样本查找」。`
+        : `当前赔率区间 [${minOdds.toFixed(2)} ~ ${maxOdds.toFixed(2)}]${f.sampleLimit ? `（近${f.sampleLimit}场样本池）` : ''} 库内暂无样本，建议调大步幅容差、扩大样本范围或录入历史比赛。`,
       goalsDistribution: {},
       halfFullDistribution: {},
       allRoiRankings: [],
@@ -4760,7 +4878,7 @@ const computeLocalSimulation = () => {
 
   simulateResult.value = {
     sampleCount,
-    oddsRangeDesc: `${minOdds.toFixed(2)} ~ ${maxOdds.toFixed(2)} (基准胜赔 ${targetOdds.toFixed(2)} ± ${tol.toFixed(2)})`,
+    oddsRangeDesc: rangeDesc,
     homeWinProb: hwProb,
     drawProb: drProb,
     awayWinProb: awProb,
@@ -4804,6 +4922,9 @@ const computeLocalSimulation = () => {
       matchResult: m.matchResult,
       matchResultName: m.matchResult === 'HOME_WIN' ? '主胜' : (m.matchResult === 'DRAW' ? '平局' : '客胜'),
       handicapOdds: m.handicapOdds,
+      homeWinOdds: m.homeWinOdds,
+      drawOdds: m.drawOdds,
+      awayWinOdds: m.awayWinOdds,
       isBreak: m.isBreak
     }))
   }
@@ -4843,6 +4964,8 @@ const runSimulation = async () => {
       handicapDrawOdds: simulateForm.value.handicapDrawOdds ? Number(simulateForm.value.handicapDrawOdds) : null,
       handicapAwayWinOdds: simulateForm.value.handicapAwayWinOdds ? Number(simulateForm.value.handicapAwayWinOdds) : null,
       tolerance: Number(simulateForm.value.tolerance || 0.10),
+      sampleLimit: simulateForm.value.sampleLimit ? Number(simulateForm.value.sampleLimit) : null,
+      preciseMatch: Boolean(simulateForm.value.preciseMatch),
       zeroGoalsOdds: simulateForm.value.zeroGoalsOdds ? Number(simulateForm.value.zeroGoalsOdds) : null,
       zeroGoalsTolerance: simulateForm.value.zeroGoalsTolerance ? Number(simulateForm.value.zeroGoalsTolerance) : null,
       goalsOdds: goalsOddsMap,

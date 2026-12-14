@@ -39,6 +39,12 @@ public class HandicapMatchSimulationVO {
     @Schema(description = "容差步幅", example = "0.10")
     private BigDecimal tolerance;
 
+    @Schema(description = "样本数量限制 (100/200/null表示全部)", example = "100")
+    private Integer sampleLimit;
+
+    @Schema(description = "是否启用更精样本查找 (三赔共同匹配)", example = "false")
+    private Boolean preciseMatch;
+
     @Schema(description = "输入的主胜赔率", example = "1.55")
     private BigDecimal inputHomeWinOdds;
 
@@ -371,6 +377,9 @@ public class HandicapMatchSimulationVO {
         private String matchResultName;
         private BigDecimal resultOdds;
         private BigDecimal handicapOdds;
+        private BigDecimal homeWinOdds;
+        private BigDecimal drawOdds;
+        private BigDecimal awayWinOdds;
         private Boolean isBreak;
         private String halfFullResult;
         private Integer totalGoals;
@@ -461,6 +470,30 @@ public class HandicapMatchSimulationVO {
 
         public void setHandicapOdds(BigDecimal handicapOdds) {
             this.handicapOdds = handicapOdds;
+        }
+
+        public BigDecimal getHomeWinOdds() {
+            return homeWinOdds;
+        }
+
+        public void setHomeWinOdds(BigDecimal homeWinOdds) {
+            this.homeWinOdds = homeWinOdds;
+        }
+
+        public BigDecimal getDrawOdds() {
+            return drawOdds;
+        }
+
+        public void setDrawOdds(BigDecimal drawOdds) {
+            this.drawOdds = drawOdds;
+        }
+
+        public BigDecimal getAwayWinOdds() {
+            return awayWinOdds;
+        }
+
+        public void setAwayWinOdds(BigDecimal awayWinOdds) {
+            this.awayWinOdds = awayWinOdds;
         }
 
         public Boolean getIsBreak() {
@@ -568,6 +601,22 @@ public class HandicapMatchSimulationVO {
 
     public void setTolerance(BigDecimal tolerance) {
         this.tolerance = tolerance;
+    }
+
+    public Integer getSampleLimit() {
+        return sampleLimit;
+    }
+
+    public void setSampleLimit(Integer sampleLimit) {
+        this.sampleLimit = sampleLimit;
+    }
+
+    public Boolean getPreciseMatch() {
+        return preciseMatch;
+    }
+
+    public void setPreciseMatch(Boolean preciseMatch) {
+        this.preciseMatch = preciseMatch;
     }
 
     public BigDecimal getInputHomeWinOdds() {
